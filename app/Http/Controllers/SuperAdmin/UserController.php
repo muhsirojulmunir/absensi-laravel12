@@ -135,8 +135,23 @@ class UserController extends Controller
             return redirect()->route('super-admin.users.index')->with('error', 'Anda tidak dapat menonaktifkan akun sendiri.');
         }
 
-        $user->update(['is_active' => !$user->is_active]);
-        $status = $user->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        $newStatus = !$user->is_active;
+        $updateData = ['is_active' => $newStatus];
+
+        // Jika dinonaktifkan, cabut semua token dan hapus sesi aktif
+        if (!$newStatus) {
+            $updateData['fcm_token'] = null;
+            $updateData['remember_token'] = null;
+
+            try {
+                \Illuminate\Support\Facades\DB::table('sessions')->where('user_id', $user->id)->delete();
+            } catch (\Throwable $e) {
+                // Abaikan jika tabel sessions tidak ada / driver lain
+            }
+        }
+
+        $user->update($updateData);
+        $status = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
         
         return redirect()->route('super-admin.users.index')->with('success', "Akun pengguna berhasil $status.");
     }

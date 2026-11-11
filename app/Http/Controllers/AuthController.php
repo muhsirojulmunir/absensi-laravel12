@@ -87,6 +87,10 @@ class AuthController extends Controller
         ]);
 
         $user = User::where('email', $request->email)->first();
+
+        if (!$user->is_active) {
+            return back()->withErrors(['email' => 'Akun Anda telah dinonaktifkan. Silakan hubungi Admin.']);
+        }
         
         // Generate 4-digit OTP
         $otp = strval(rand(1000, 9999));

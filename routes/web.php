@@ -256,11 +256,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('stocks', [App\Http\Controllers\KaryawanRamayana\StockController::class, 'index'])->name('stocks.index');
     });
 
-    // Save FCM Token (untuk semua user yang login)
-    Route::post('/save-fcm-token', function (\Illuminate\Http\Request $request) {
-        $request->validate(['token' => 'required|string']);
-        $user = \Illuminate\Support\Facades\Auth::user();
-        $user->update(['fcm_token' => $request->token]);
+    // Save FCM Token (dinonaktifkan - fitur pengingat absensi dihapus)
+    Route::post('/save-fcm-token', function () {
         return response()->json(['success' => true]);
     })->name('save-fcm-token');
 });
@@ -275,40 +272,10 @@ Route::get('/run-migrations', function () {
     return 'Migrations and Seeder completed successfully!';
 });
 
-// ✅ Cron Trigger untuk Smart Notification
-// Dipanggil OTOMATIS setiap 5 menit oleh:
-//   1. Laravel Scheduler (crontab di server) - via schedule:run setiap 1 menit
-//   2. UptimeRobot/layanan eksternal - ping URL ini setiap 5 menit sebagai fallback
-Route::get('/cron/smart-notification', function (\Illuminate\Http\Request $request) {
-    // Proteksi dengan secret key
-    if ($request->query('key') !== env('SYNC_SECRET_KEY')) {
-        return response()->json(['error' => 'Unauthorized'], 403);
-    }
-
-    $startTime = microtime(true);
-
-    $options = [];
-    if ($request->query('test')) {
-        $options['--test'] = true;
-    }
-
-    \Illuminate\Support\Facades\Artisan::call('notify:smart-attendance', $options);
-    $output = \Illuminate\Support\Facades\Artisan::output();
-
-    $elapsed = round((microtime(true) - $startTime) * 1000);
-
-    // Log setiap kali cron dipanggil agar bisa dipantau
-    \Illuminate\Support\Facades\Log::info('[CRON] smart-notification triggered', [
-        'time'    => now()->toDateTimeString(),
-        'source'  => $request->query('source', 'external'),
-        'elapsed' => $elapsed . 'ms',
-    ]);
-
+// ✅ Cron Trigger untuk Smart Notification (Dinonaktifkan)
+Route::get('/cron/smart-notification', function () {
     return response()->json([
         'success' => true,
-        'output'  => trim($output) ?: 'No output.',
-        'time'    => now()->toDateTimeString(),
-        'elapsed' => $elapsed . 'ms',
-        'server'  => gethostname(),
+        'message' => 'Fitur pengingat absensi telah dinonaktifkan.',
     ]);
 });
