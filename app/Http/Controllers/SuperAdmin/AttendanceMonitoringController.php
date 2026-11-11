@@ -1008,7 +1008,7 @@ class AttendanceMonitoringController extends Controller
         $ext  = $file->getClientOriginalExtension();
 
         try {
-            $rows = \App\Services\ExcelImportReader::readRows($path, $ext);
+            $sheets = \App\Services\ExcelImportReader::readAllSheetRows($path, $ext);
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -1016,56 +1016,121 @@ class AttendanceMonitoringController extends Controller
             ], 422);
         }
 
-        if (empty($rows) || count($rows) < 2) {
+        if (empty($sheets)) {
             return response()->json([
                 'success' => false,
                 'message' => 'File Excel/CSV kosong atau tidak memiliki data.',
             ], 422);
         }
 
-        // Deteksi kolom dari baris header
-        $headerRowIndex = null;
-        $colNama        = null;
-        $colTanggal     = null;
-        $colCheckIn     = null;
-        $colCheckOut    = null;
-        $colStatus      = null;
-        $colCatatan     = null;
+        ['findUser' => $findUser, 'employeeList' => $employeeList] = $this->buildImportUserContext();
 
-        foreach ($rows as $index => $row) {
-            $rowStr = implode(' ', array_map('strtolower', array_map('strval', $row)));
-            if (str_contains($rowStr, 'template import')) {
-                continue;
-            }
+        // Ambil data absensi yang sudah dikunci oleh Super Admin untuk deteksi proteksi di preview
+        $lockedMap = Attendance::where('is_locked', true)
+            ->get(['user_id', 'date'])
+            ->mapWithKeys(function ($att) {
+                $d = $att->date instanceof Carbon ? $att->date->toDateString() : explode(' ', (string) $att->date)[0];
+                return [((int) $att->user_id) . '_' . $d => true];
+            })
+            ->all();
 
-            if (str_contains($rowStr, 'nama') || str_contains($rowStr, 'karyawan') || str_contains($rowStr, 'tanggal') || str_contains($rowStr, 'masuk')) {
-                $headerRowIndex = $index;
-                foreach ($row as $colIdx => $val) {
-                    $v = strtolower(trim((string) $val));
-                    if (str_contains($v, 'nama') || str_contains($v, 'karyawan')) $colNama = $colIdx;
-                    elseif (str_contains($v, 'tanggal') || str_contains($v, 'date')) $colTanggal = $colIdx;
-                    elseif (str_contains($v, 'masuk') || str_contains($v, 'check_in') || str_contains($v, 'check in')) $colCheckIn = $colIdx;
-                    elseif (str_contains($v, 'pulang') || str_contains($v, 'check_out') || str_contains($v, 'check out')) $colCheckOut = $colIdx;
-                    elseif (str_contains($v, 'status')) $colStatus = $colIdx;
-                    elseif (str_contains($v, 'catatan') || str_contains($v, 'note')) $colCatatan = $colIdx;
-                }
-                break;
-            }
+        $extractedItems = $this->extractImportAttendanceItems($sheets, $findUser);
+        if (empty($extractedItems)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'File Excel/CSV tidak memiliki baris data absensi yang dapat dibaca.',
+            ], 422);
         }
 
-        if ($headerRowIndex === null) $headerRowIndex = 0;
-        if ($colNama === null) $colNama = 0;
-        if ($colTanggal === null) $colTanggal = 1;
-        if ($colCheckIn === null) $colCheckIn = 2;
-        if ($colCheckOut === null) $colCheckOut = 3;
-        if ($colStatus === null) $colStatus = 4;
-        if ($colCatatan === null) $colCatatan = 5;
+        $parsedRows    = [];
+        $validStatuses = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Cuti'];
+        $nextId        = 1;
 
-        // Ambil seluruh user aktif untuk dropdown koreksi dan auto-matching
+        foreach ($extractedItems as $item) {
+            $matchedEmployee = $item['employee'];
+            $rawNameDisplay  = $item['raw_name'] !== ''
+                ? $item['raw_name']
+                : ($matchedEmployee ? $matchedEmployee->name : '');
+            $matchedUserId   = $matchedEmployee ? $matchedEmployee->id : null;
+
+            $tanggalRaw        = $item['tanggal_raw'];
+            $targetDate        = $this->parseImportDate($tanggalRaw);
+            $checkInFormatted  = $this->parseImportTime($item['check_in_raw']);
+            $checkOutFormatted = $this->parseImportTime($item['check_out_raw']);
+
+            $status = 'Hadir';
+            if ($item['status_raw'] !== '') {
+                foreach ($validStatuses as $vs) {
+                    if (strcasecmp($item['status_raw'], $vs) === 0) {
+                        $status = $vs;
+                        break;
+                    }
+                }
+            }
+
+            $noteRaw     = $item['note_raw'] !== '' ? $item['note_raw'] : 'Import Massal Absensi';
+            $isRowLocked = ($matchedUserId && $targetDate)
+                ? isset($lockedMap[((int) $matchedUserId) . '_' . $targetDate])
+                : false;
+
+            $errors = [];
+            if (empty($matchedUserId)) {
+                $errors[] = !empty($rawNameDisplay)
+                    ? "Karyawan '{$rawNameDisplay}' tidak terdaftar"
+                    : "Nama karyawan belum dipilih";
+            }
+            if (empty($targetDate)) {
+                $errors[] = !empty($tanggalRaw)
+                    ? "Tanggal '{$tanggalRaw}' tidak valid"
+                    : "Tanggal kosong";
+            }
+            if (empty($checkInFormatted) && empty($checkOutFormatted) && !in_array($status, ['Izin', 'Sakit', 'Cuti'])) {
+                $errors[] = "Jam masuk dan jam pulang keduanya kosong";
+            }
+
+            $parsedRows[] = [
+                'id'            => $nextId++,
+                'sheet_name'    => $item['sheet_name'],
+                'row_number'    => $item['row_number'],
+                'raw_name'      => $rawNameDisplay,
+                'user_id'       => $matchedUserId,
+                'date'          => $targetDate ?: ($tanggalRaw ?: date('Y-m-d')),
+                'check_in'      => $checkInFormatted ? substr($checkInFormatted, 0, 5) : '',
+                'check_out'     => $checkOutFormatted ? substr($checkOutFormatted, 0, 5) : '',
+                'status'        => $status,
+                'note'          => $noteRaw,
+                'is_locked'     => $isRowLocked,
+                'is_valid'      => empty($errors),
+                'error_message' => !empty($errors) ? implode('; ', $errors) : null,
+            ];
+        }
+
+        $validCount   = count(array_filter($parsedRows, fn($r) => $r['is_valid']));
+        $invalidCount = count($parsedRows) - $validCount;
+
+        return response()->json([
+            'success'       => true,
+            'sheet_count'   => count($sheets),
+            'total'         => count($parsedRows),
+            'valid_count'   => $validCount,
+            'invalid_count' => $invalidCount,
+            'rows'          => $parsedRows,
+            'employees'     => $employeeList,
+        ]);
+    }
+
+    /**
+     * Membangun indeks pencarian karyawan aktif dan daftar opsi dropdown preview.
+     *
+     * @return array{findUser: callable(string): ?User, employeeList: \Illuminate\Support\Collection}
+     */
+    private function buildImportUserContext(): array
+    {
         $users = User::where('is_active', true)
             ->with(['role', 'division', 'location'])
             ->get()
-            ->sortBy('name');
+            ->sortBy('name')
+            ->values();
 
         $userMap  = [];
         $aliasMap = [];
@@ -1088,52 +1153,74 @@ class AttendanceMonitoringController extends Controller
             }
         }
 
-        $findUser = function (string $nameQuery) use ($userMap, $aliasMap, $users) {
-            $clean = strtolower(preg_replace('/\s+/', ' ', trim($nameQuery)));
-            if (empty($clean)) {
+        $findUser = function (string $nameQuery) use ($userMap, $aliasMap, $users): ?User {
+            $base = strtolower(preg_replace('/\s+/', ' ', trim($nameQuery)));
+            if ($base === '') {
                 return null;
             }
 
-            // 1. Cocokkan persis dengan nama lengkap / username / email
-            if (isset($userMap[$clean])) {
-                return $userMap[$clean];
+            // Siapkan variasi kueri bersih (misal "1. Alexander (RB30)" -> "alexander")
+            $variants = [$base];
+            $noPrefix = trim(preg_replace('/^\d+[\.\)]\s*/', '', $base));
+            if ($noPrefix !== '' && $noPrefix !== $base) {
+                $variants[] = $noPrefix;
+            }
+            $noParens = trim(preg_replace('/\s*[\(\[].*?[\)\]]\s*/', ' ', $noPrefix));
+            $noParens = strtolower(preg_replace('/\s+/', ' ', $noParens));
+            if ($noParens !== '' && !in_array($noParens, $variants, true)) {
+                $variants[] = $noParens;
+            }
+            $noDashLoc = trim(preg_replace('/\s*[-–|\/]\s*(?:rb\d+|ramayana|counter|toko|store).*$/i', '', $noParens));
+            if ($noDashLoc !== '' && !in_array($noDashLoc, $variants, true)) {
+                $variants[] = $noDashLoc;
             }
 
-            // 2. Cocokkan persis dengan alias / nama panggilan (misal: "rio" -> Muhammad Rio Pratama)
-            if (isset($aliasMap[$clean])) {
-                return $aliasMap[$clean];
-            }
-
-            // 3. Cocokkan jika alias ada di dalam query (atau sebaliknya)
-            foreach ($aliasMap as $aliasKey => $u) {
-                if ($aliasKey === $clean || str_starts_with($clean, $aliasKey . ' ') || str_contains($clean, $aliasKey)) {
-                    return $u;
+            foreach ($variants as $clean) {
+                if (isset($userMap[$clean])) {
+                    return $userMap[$clean];
+                }
+                if (isset($aliasMap[$clean])) {
+                    return $aliasMap[$clean];
                 }
             }
 
-            // 4. Pencocokan Cerdas Kata (Word Token Matching)
-            // Misalnya jika PIC Ramayana menulis "Rio", cari karyawan yang salah satu kata di namanya adalah "rio"
+            // Cocokkan alias secara batas kata agar "ria" tidak salah mengenai "satria"
+            foreach ($variants as $clean) {
+                foreach ($aliasMap as $aliasKey => $u) {
+                    if (preg_match('/(?:^|\s)' . preg_quote($aliasKey, '/') . '(?:\s|$)/u', $clean)) {
+                        return $u;
+                    }
+                }
+            }
+
+            // Word Token Matching berbobot untuk pencocokan nama parsial
             $candidates = [];
-            foreach ($users as $u) {
-                $uName = strtolower(trim((string) $u->name));
-                $uWords = array_filter(explode(' ', $uName), fn($w) => strlen($w) >= 2);
-                $isRamayana = ($u->role?->slug === 'karyawan_ramayana') || str_contains(strtolower($u->division?->name ?? ''), 'ramayana');
+            foreach ($variants as $clean) {
+                $qWords = array_values(array_filter(explode(' ', $clean), fn($w) => strlen($w) >= 2));
+                foreach ($users as $u) {
+                    $uName  = strtolower(preg_replace('/\s+/', ' ', trim((string) $u->name)));
+                    $uWords = array_values(array_filter(explode(' ', $uName), fn($w) => strlen($w) >= 2));
+                    $isRamayana = ($u->role?->slug === 'karyawan_ramayana')
+                        || str_contains(strtolower($u->division?->name ?? ''), 'ramayana');
 
-                // Jika query satu kata persis cocok dengan salah satu kata di nama karyawan
-                if (in_array($clean, $uWords, true)) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 100 : 80];
-                    continue;
-                }
+                    if ($uName === $clean || str_starts_with($uName, $clean . ' ')) {
+                        $candidates[] = ['user' => $u, 'score' => $isRamayana ? 105 : 90];
+                        continue;
+                    }
 
-                // Jika nama karyawan berawalan dari kata query
-                if ($uName === $clean || str_starts_with($uName, $clean . ' ')) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 95 : 75];
-                    continue;
-                }
+                    if (in_array($clean, $uWords, true)) {
+                        $candidates[] = ['user' => $u, 'score' => $isRamayana ? 100 : 85];
+                        continue;
+                    }
 
-                // Substring
-                if (str_contains($uName, $clean) && strlen($clean) >= 3) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 70 : 50];
+                    if (count($qWords) >= 2 && empty(array_diff($qWords, $uWords))) {
+                        $candidates[] = ['user' => $u, 'score' => $isRamayana ? 95 : 80];
+                        continue;
+                    }
+
+                    if (strlen($clean) >= 3 && str_contains($uName, $clean)) {
+                        $candidates[] = ['user' => $u, 'score' => $isRamayana ? 70 : 50];
+                    }
                 }
             }
 
@@ -1147,149 +1234,317 @@ class AttendanceMonitoringController extends Controller
 
         $employeeList = $users->map(function ($u) {
             $dept = $u->division?->name ?? ($u->role?->name ?? '-');
+            $loc  = $u->location?->name ? trim((string) $u->location->name) : '';
+            $suffix = $loc !== '' ? "{$dept} · {$loc}" : $dept;
             return [
-                'id'       => $u->id,
-                'name'     => $u->name,
-                'dept'     => $dept,
-                'role'     => $u->role?->slug ?? '',
-                'label'    => "{$u->name} ({$dept})",
+                'id'    => $u->id,
+                'name'  => $u->name,
+                'dept'  => $dept,
+                'role'  => $u->role?->slug ?? '',
+                'label' => "{$u->name} ({$suffix})",
             ];
         })->values();
 
-        // Ambil data absensi yang sudah dikunci oleh Super Admin untuk deteksi proteksi di preview
-        $lockedMap = Attendance::where('is_locked', true)
-            ->get(['user_id', 'date'])
-            ->mapWithKeys(function ($att) {
-                $d = $att->date instanceof Carbon ? $att->date->toDateString() : explode(' ', (string) $att->date)[0];
-                return [((int) $att->user_id) . '_' . $d => true];
-            })
-            ->all();
+        return [
+            'findUser'     => $findUser,
+            'employeeList' => $employeeList,
+        ];
+    }
 
-        $currentEmployee = null;
-        $parsedRows      = [];
+    /**
+     * Mendeteksi pemetaan indeks kolom dari baris header tabel absensi.
+     * Mengembalikan null jika baris bukan header (misalnya baris judul banner tunggal).
+     *
+     * @return array{nama: ?int, tanggal: ?int, check_in: ?int, check_out: ?int, status: ?int, catatan: ?int}|null
+     */
+    private function detectAttendanceHeaderColumns(array $row): ?array
+    {
+        $rowStr = strtolower(implode(' ', array_map('strval', $row)));
+        if (
+            str_contains($rowStr, 'template import') ||
+            str_contains($rowStr, 'cukup di baris pertama') ||
+            str_contains($rowStr, 'dd/mm/yyyy') ||
+            str_contains($rowStr, 'yyyy-mm-dd')
+        ) {
+            return null;
+        }
 
-        for ($i = $headerRowIndex + 1; $i < count($rows); $i++) {
-            $row = $rows[$i];
-
-            // 1. Cek apakah seluruh baris kosong
-            $isRowEmpty = true;
-            foreach ($row as $cell) {
-                if ($cell !== null && trim((string) $cell) !== '') {
-                    $isRowEmpty = false;
-                    break;
-                }
+        // Baris judul banner tunggal (hasil merge 1 sel) bukan baris header kolom tabel
+        $nonEmptyCount = 0;
+        foreach ($row as $cell) {
+            if ($cell !== null && trim((string) $cell) !== '') {
+                $nonEmptyCount++;
             }
-            if ($isRowEmpty) {
+        }
+        if ($nonEmptyCount < 2) {
+            return null;
+        }
+
+        $nama     = null;
+        $tanggal  = null;
+        $checkIn  = null;
+        $checkOut = null;
+        $status   = null;
+        $catatan  = null;
+
+        foreach ($row as $colIdx => $val) {
+            $v = strtolower(preg_replace('/\s+/', ' ', trim((string) $val)));
+            if ($v === '' || strlen($v) > 40) {
                 continue;
             }
 
-            // 2. Abaikan baris panduan/contoh di template
-            $rowAllText = strtolower(implode(' ', array_map('strval', $row)));
+            if (str_contains($v, 'catatan') || str_contains($v, 'note') || $v === 'keterangan' || $v === 'ket') {
+                $catatan ??= $colIdx;
+                continue;
+            }
+            if ($v === 'status' || str_starts_with($v, 'status ') || str_ends_with($v, ' status')) {
+                $status ??= $colIdx;
+                continue;
+            }
             if (
-                str_contains($rowAllText, 'nama lengkap') ||
-                str_contains($rowAllText, 'sesuai sistem') ||
-                str_contains($rowAllText, 'cukup di baris pertama') ||
-                str_contains($rowAllText, 'format:') ||
-                str_contains($rowAllText, 'format :') ||
-                str_contains($rowAllText, 'template import') ||
-                str_contains($rowAllText, 'dd/mm/yyyy') ||
-                str_contains($rowAllText, 'yyyy-mm-dd') ||
-                str_contains($rowAllText, 'hh:mm')
+                str_contains($v, 'tanggal') || $v === 'tgl' || str_starts_with($v, 'tgl ') ||
+                $v === 'date' || (str_contains($v, 'date') && !str_contains($v, 'update'))
             ) {
+                $tanggal ??= $colIdx;
+                continue;
+            }
+            if (
+                str_contains($v, 'masuk') || str_contains($v, 'check_in') ||
+                str_contains($v, 'check in') || str_contains($v, 'clock in') || $v === 'in'
+            ) {
+                $checkIn ??= $colIdx;
+                continue;
+            }
+            if (
+                str_contains($v, 'pulang') || str_contains($v, 'keluar') || str_contains($v, 'check_out') ||
+                str_contains($v, 'check out') || str_contains($v, 'clock out') || $v === 'out'
+            ) {
+                $checkOut ??= $colIdx;
                 continue;
             }
 
-            // 3. Cek Nama Karyawan di baris ini
-            $cellNama = isset($row[$colNama]) ? trim((string) $row[$colNama]) : '';
-            if (!empty($cellNama)) {
-                $matched = $findUser($cellNama);
-                if ($matched instanceof User) {
-                    $currentEmployee = $matched;
-                } else {
-                    $currentEmployee = null;
+            // Hindari kolom non-karyawan seperti "Nama Counter", "Nama Toko", "Nama Cabang"
+            $isNonEmployeeName = str_contains($v, 'toko') || str_contains($v, 'counter') ||
+                str_contains($v, 'store') || str_contains($v, 'cabang') ||
+                str_contains($v, 'lokasi') || str_contains($v, 'divisi') ||
+                str_contains($v, 'jabatan') || str_contains($v, 'role') ||
+                str_contains($v, 'shift') || str_contains($v, 'perusahaan') ||
+                str_contains($v, 'departemen') || str_contains($v, 'department');
+
+            if (!$isNonEmployeeName && $nama === null) {
+                $exactEmployeeHeaders = [
+                    'nama', 'nama karyawan', 'nama lengkap', 'nama spg', 'nama pegawai',
+                    'nama staff', 'nama petugas', 'karyawan', 'pegawai', 'spg', 'employee', 'petugas', 'staff', 'name',
+                ];
+                if (
+                    in_array($v, $exactEmployeeHeaders, true) ||
+                    str_contains($v, 'nama') || str_contains($v, 'karyawan') ||
+                    str_contains($v, 'pegawai') || str_contains($v, 'employee') || str_contains($v, 'spg')
+                ) {
+                    $nama = $colIdx;
                 }
             }
+        }
 
-            $rawNameDisplay = !empty($cellNama) ? $cellNama : ($currentEmployee ? $currentEmployee->name : '');
-            $matchedUserId  = $currentEmployee ? $currentEmployee->id : null;
+        $matchedCount = (int) ($nama !== null) + (int) ($tanggal !== null) +
+            (int) ($checkIn !== null) + (int) ($checkOut !== null) +
+            (int) ($status !== null) + (int) ($catatan !== null);
 
-            // 4. Parsing Tanggal
-            $tanggalRaw = isset($row[$colTanggal]) ? trim((string) $row[$colTanggal]) : '';
-            $targetDate = $this->parseImportDate($tanggalRaw);
+        if ($matchedCount < 2 || ($tanggal === null && $checkIn === null && $checkOut === null)) {
+            return null;
+        }
 
-            // 5. Parsing Jam Masuk & Pulang
-            $checkInRaw       = isset($row[$colCheckIn]) ? trim((string) $row[$colCheckIn]) : '';
-            $checkInFormatted = $this->parseImportTime($checkInRaw);
+        return [
+            'nama'      => $nama,
+            'tanggal'   => $tanggal,
+            'check_in'  => $checkIn,
+            'check_out' => $checkOut,
+            'status'    => $status,
+            'catatan'   => $catatan,
+        ];
+    }
 
-            $checkOutRaw       = isset($row[$colCheckOut]) ? trim((string) $row[$colCheckOut]) : '';
-            $checkOutFormatted = $this->parseImportTime($checkOutRaw);
-
-            // 6. Status
-            $statusRaw     = isset($row[$colStatus]) ? trim((string) $row[$colStatus]) : '';
-            $validStatuses = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Cuti'];
-            $status        = 'Hadir';
-            if (!empty($statusRaw)) {
-                foreach ($validStatuses as $vs) {
-                    if (strcasecmp($statusRaw, $vs) === 0) {
-                        $status = $vs;
-                        break;
+    /**
+     * Mencari identitas karyawan bawaan sheet dari baris judul sebelum header atau nama tab sheet.
+     */
+    private function resolveSheetDefaultEmployee(array $preHeaderRows, string $sheetName, callable $findUser): ?User
+    {
+        foreach ($preHeaderRows as $row) {
+            foreach ($row as $cell) {
+                $text = trim((string) $cell);
+                if ($text === '' || strlen($text) > 80) {
+                    continue;
+                }
+                if (preg_match('/^(?:nama(?:\s+karyawan|\s+spg|\s+pegawai)?|karyawan|pegawai|spg|employee)\s*[:\-=]\s*(.+)$/i', $text, $m)) {
+                    $found = $findUser(trim($m[1]));
+                    if ($found instanceof User) {
+                        return $found;
                     }
                 }
             }
-
-            // 7. Catatan
-            $noteRaw = isset($row[$colCatatan]) && !empty(trim((string) $row[$colCatatan]))
-                ? trim((string) $row[$colCatatan])
-                : 'Import Massal Absensi';
-
-            $isRowLocked = false;
-            if ($matchedUserId && $targetDate) {
-                $isRowLocked = isset($lockedMap[((int) $matchedUserId) . '_' . $targetDate]);
-            }
-
-            // Evaluasi validitas baris
-            $errors = [];
-            if (empty($matchedUserId)) {
-                $errors[] = !empty($rawNameDisplay) 
-                    ? "Karyawan '{$rawNameDisplay}' tidak terdaftar" 
-                    : "Nama karyawan belum dipilih";
-            }
-            if (empty($targetDate)) {
-                $errors[] = !empty($tanggalRaw) 
-                    ? "Tanggal '{$tanggalRaw}' tidak valid" 
-                    : "Tanggal kosong";
-            }
-            if (empty($checkInFormatted) && empty($checkOutFormatted) && !in_array($status, ['Izin', 'Sakit', 'Cuti'])) {
-                $errors[] = "Jam masuk dan jam pulang keduanya kosong";
-            }
-
-            $parsedRows[] = [
-                'id'                => $i,
-                'row_number'        => $i + 1,
-                'raw_name'          => $rawNameDisplay,
-                'user_id'           => $matchedUserId,
-                'date'              => $targetDate ?: ($tanggalRaw ?: date('Y-m-d')),
-                'check_in'          => $checkInFormatted ? substr($checkInFormatted, 0, 5) : '',
-                'check_out'         => $checkOutFormatted ? substr($checkOutFormatted, 0, 5) : '',
-                'status'            => $status,
-                'note'              => $noteRaw,
-                'is_locked'         => $isRowLocked,
-                'is_valid'          => empty($errors),
-                'error_message'     => !empty($errors) ? implode('; ', $errors) : null,
-            ];
         }
 
-        $validCount   = count(array_filter($parsedRows, fn($r) => $r['is_valid']));
-        $invalidCount = count($parsedRows) - $validCount;
+        $cleanSheet = strtolower(trim($sheetName));
+        if (
+            $cleanSheet !== '' &&
+            !preg_match('/^sheet\s*\d*$/i', $cleanSheet) &&
+            !in_array($cleanSheet, ['template absensi', 'template', 'worksheet', 'data', 'absensi'], true)
+        ) {
+            $found = $findUser($sheetName);
+            if ($found instanceof User) {
+                return $found;
+            }
+        }
 
-        return response()->json([
-            'success'       => true,
-            'total'         => count($parsedRows),
-            'valid_count'   => $validCount,
-            'invalid_count' => $invalidCount,
-            'rows'          => $parsedRows,
-            'employees'     => $employeeList,
-        ]);
+        return null;
+    }
+
+    /**
+     * Mengekstrak seluruh baris absensi dari semua sheet beserta karyawan & nilai mentahnya.
+     *
+     * @param array<int, array{sheet_name: string, rows: array}> $sheets
+     * @return array<int, array<string, mixed>>
+     */
+    private function extractImportAttendanceItems(array $sheets, callable $findUser): array
+    {
+        $items = [];
+
+        foreach ($sheets as $sheetData) {
+            $sheetName = $sheetData['sheet_name'];
+            $rows      = $sheetData['rows'];
+            if (empty($rows)) {
+                continue;
+            }
+
+            $headerRowIndex = null;
+            $detectedCols   = null;
+            foreach ($rows as $index => $row) {
+                $cols = $this->detectAttendanceHeaderColumns($row);
+                if ($cols !== null) {
+                    $headerRowIndex = $index;
+                    $detectedCols   = $cols;
+                    break;
+                }
+            }
+
+            $preHeaderRows        = $headerRowIndex !== null ? array_slice($rows, 0, $headerRowIndex) : [];
+            $sheetDefaultEmployee = $this->resolveSheetDefaultEmployee($preHeaderRows, $sheetName, $findUser);
+
+            if ($headerRowIndex === null) {
+                $headerRowIndex = 0;
+                $detectedCols = [
+                    'nama'      => 0,
+                    'tanggal'   => 1,
+                    'check_in'  => 2,
+                    'check_out' => 3,
+                    'status'    => 4,
+                    'catatan'   => 5,
+                ];
+            }
+
+            $applyColumnDefaults = static function (array $cols, ?User $defaultEmp): array {
+                $usedCols = array_filter([
+                    $cols['tanggal'], $cols['check_in'], $cols['check_out'], $cols['status'], $cols['catatan'],
+                ], fn($c) => $c !== null);
+
+                return [
+                    'nama'      => $cols['nama'] ?? ($defaultEmp !== null || in_array(0, $usedCols, true) ? null : 0),
+                    'tanggal'   => $cols['tanggal'] ?? ($cols['nama'] === 0 ? 1 : 0),
+                    'check_in'  => $cols['check_in'] ?? 2,
+                    'check_out' => $cols['check_out'] ?? 3,
+                    'status'    => $cols['status'] ?? 4,
+                    'catatan'   => $cols['catatan'] ?? 5,
+                ];
+            };
+
+            $activeCols      = $applyColumnDefaults($detectedCols, $sheetDefaultEmployee);
+            $currentEmployee = $sheetDefaultEmployee;
+
+            for ($i = $headerRowIndex + 1; $i < count($rows); $i++) {
+                $row = $rows[$i];
+
+                // 1. Cek apakah seluruh baris kosong
+                $isRowEmpty = true;
+                foreach ($row as $cell) {
+                    if ($cell !== null && trim((string) $cell) !== '') {
+                        $isRowEmpty = false;
+                        break;
+                    }
+                }
+                if ($isRowEmpty) {
+                    continue;
+                }
+
+                // 2. Abaikan baris panduan/contoh di template
+                $rowAllText = strtolower(implode(' ', array_map('strval', $row)));
+                if (
+                    str_contains($rowAllText, 'nama lengkap') ||
+                    str_contains($rowAllText, 'sesuai sistem') ||
+                    str_contains($rowAllText, 'cukup di baris pertama') ||
+                    str_contains($rowAllText, 'format:') ||
+                    str_contains($rowAllText, 'format :') ||
+                    str_contains($rowAllText, 'template import') ||
+                    str_contains($rowAllText, 'dd/mm/yyyy') ||
+                    str_contains($rowAllText, 'yyyy-mm-dd') ||
+                    str_contains($rowAllText, 'hh:mm')
+                ) {
+                    continue;
+                }
+
+                // 3. Jika sheet berisi beberapa blok tabel dengan header berulang, perbarui pemetaan kolom
+                $repeatedHeader = $this->detectAttendanceHeaderColumns($row);
+                if ($repeatedHeader !== null) {
+                    $activeCols      = $applyColumnDefaults($repeatedHeader, $sheetDefaultEmployee);
+                    $currentEmployee = $sheetDefaultEmployee;
+                    continue;
+                }
+
+                $colNama     = $activeCols['nama'];
+                $colTanggal  = $activeCols['tanggal'];
+                $colCheckIn  = $activeCols['check_in'];
+                $colCheckOut = $activeCols['check_out'];
+                $colStatus   = $activeCols['status'];
+                $colCatatan  = $activeCols['catatan'];
+
+                // 4. Cek Nama Karyawan di baris ini
+                $cellNama = ($colNama !== null && isset($row[$colNama])) ? trim((string) $row[$colNama]) : '';
+                if ($cellNama !== '') {
+                    $matched = $findUser($cellNama);
+                    $currentEmployee = $matched instanceof User ? $matched : null;
+                }
+
+                $tanggalRaw  = isset($row[$colTanggal]) ? trim((string) $row[$colTanggal]) : '';
+                $checkInRaw  = isset($row[$colCheckIn]) ? trim((string) $row[$colCheckIn]) : '';
+                $checkOutRaw = isset($row[$colCheckOut]) ? trim((string) $row[$colCheckOut]) : '';
+                $statusRaw   = isset($row[$colStatus]) ? trim((string) $row[$colStatus]) : '';
+                $noteRaw     = isset($row[$colCatatan]) ? trim((string) $row[$colCatatan]) : '';
+
+                // Abaikan baris rekap total di bagian bawah tabel (mis. "Total", "Jumlah")
+                $firstLabel = strtolower($cellNama !== '' ? $cellNama : $tanggalRaw);
+                if (
+                    preg_match('/^(total|jumlah|grand total|rekap)\b/i', $firstLabel) &&
+                    $this->parseImportDate($tanggalRaw) === null &&
+                    $this->parseImportTime($checkInRaw) === null &&
+                    $this->parseImportTime($checkOutRaw) === null
+                ) {
+                    continue;
+                }
+
+                $items[] = [
+                    'sheet_name'    => $sheetName,
+                    'row_number'    => $i + 1,
+                    'raw_name'      => $cellNama !== '' ? $cellNama : ($currentEmployee ? $currentEmployee->name : ''),
+                    'employee'      => $currentEmployee,
+                    'tanggal_raw'   => $tanggalRaw,
+                    'check_in_raw'  => $checkInRaw,
+                    'check_out_raw' => $checkOutRaw,
+                    'status_raw'    => $statusRaw,
+                    'note_raw'      => $noteRaw,
+                ];
+            }
+        }
+
+        return $items;
     }
 
     /**
@@ -1352,7 +1607,12 @@ class AttendanceMonitoringController extends Controller
 
                 // Auto-Remember: Jika nama di Excel adalah nama panggilan / alias baru, simpan ke database
                 $rawName = trim((string) ($row['raw_name'] ?? ''));
-                if (!empty($rawName) && strcasecmp($rawName, $employee->name) !== 0 && strlen($rawName) >= 2) {
+                if (
+                    !empty($rawName) &&
+                    strcasecmp($rawName, $employee->name) !== 0 &&
+                    strlen($rawName) >= 2 &&
+                    !preg_match('/^[\d\/\-.:]+$/', $rawName)
+                ) {
                     $currentNickname = (string) ($employee->nickname ?? '');
                     $existingAliases = array_map('trim', array_map('strtolower', preg_split('/[,;|]/', $currentNickname)));
                     if (!in_array(strtolower($rawName), $existingAliases, true)) {
@@ -1636,211 +1896,64 @@ class AttendanceMonitoringController extends Controller
         $ext  = $file->getClientOriginalExtension();
 
         try {
-            $rows = \App\Services\ExcelImportReader::readRows($path, $ext);
+            $sheets = \App\Services\ExcelImportReader::readAllSheetRows($path, $ext);
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal membaca file Excel/CSV: ' . $e->getMessage());
         }
 
-        if (empty($rows) || count($rows) < 2) {
+        if (empty($sheets)) {
             return back()->with('error', 'File Excel/CSV kosong atau tidak memiliki data.');
         }
 
-        // Deteksi kolom dari baris header
-        $headerRowIndex = null;
-        $colNama        = null;
-        $colTanggal     = null;
-        $colCheckIn     = null;
-        $colCheckOut    = null;
-        $colStatus      = null;
-        $colCatatan     = null;
-
-        foreach ($rows as $index => $row) {
-            $rowStr = implode(' ', array_map('strtolower', array_map('strval', $row)));
-            // Lewati jika ini baris judul banner
-            if (str_contains($rowStr, 'template import')) {
-                continue;
-            }
-
-            if (str_contains($rowStr, 'nama') || str_contains($rowStr, 'karyawan') || str_contains($rowStr, 'tanggal') || str_contains($rowStr, 'masuk')) {
-                $headerRowIndex = $index;
-                foreach ($row as $colIdx => $val) {
-                    $v = strtolower(trim((string) $val));
-                    if (str_contains($v, 'nama') || str_contains($v, 'karyawan')) $colNama = $colIdx;
-                    elseif (str_contains($v, 'tanggal') || str_contains($v, 'date')) $colTanggal = $colIdx;
-                    elseif (str_contains($v, 'masuk') || str_contains($v, 'check_in') || str_contains($v, 'check in')) $colCheckIn = $colIdx;
-                    elseif (str_contains($v, 'pulang') || str_contains($v, 'check_out') || str_contains($v, 'check out')) $colCheckOut = $colIdx;
-                    elseif (str_contains($v, 'status')) $colStatus = $colIdx;
-                    elseif (str_contains($v, 'catatan') || str_contains($v, 'note')) $colCatatan = $colIdx;
-                }
-                break;
-            }
+        ['findUser' => $findUser] = $this->buildImportUserContext();
+        $extractedItems = $this->extractImportAttendanceItems($sheets, $findUser);
+        if (empty($extractedItems)) {
+            return back()->with('error', 'File Excel/CSV tidak memiliki baris data absensi yang dapat dibaca.');
         }
 
-        if ($headerRowIndex === null) $headerRowIndex = 0;
-        if ($colNama === null) $colNama = 0;
-        if ($colTanggal === null) $colTanggal = 1;
-        if ($colCheckIn === null) $colCheckIn = 2;
-        if ($colCheckOut === null) $colCheckOut = 3;
-        if ($colStatus === null) $colStatus = 4;
-        if ($colCatatan === null) $colCatatan = 5;
-
-        // Ambil seluruh karyawan untuk pencocokan nama/username/email/alias
-        $users   = User::with(['role', 'division'])->get();
-        $userMap = [];
-        $aliasMap = [];
-        foreach ($users as $u) {
-            $userMap[strtolower(trim((string) $u->name))] = $u;
-            if (!empty($u->username)) {
-                $userMap[strtolower(trim((string) $u->username))] = $u;
-            }
-            if (!empty($u->email)) {
-                $userMap[strtolower(trim((string) $u->email))] = $u;
-            }
-            if (!empty($u->nickname)) {
-                $aliases = preg_split('/[,;|]/', strtolower(trim((string) $u->nickname)));
-                foreach ($aliases as $alias) {
-                    $aliasClean = trim($alias);
-                    if (!empty($aliasClean)) {
-                        $aliasMap[$aliasClean] = $u;
-                    }
-                }
-            }
-        }
-
-        // Fungsi pencocokan user cerdas (alias, kata panggilan, dan nama lengkap)
-        $findUser = function (string $nameQuery) use ($userMap, $aliasMap, $users) {
-            $clean = strtolower(preg_replace('/\s+/', ' ', trim($nameQuery)));
-            if (empty($clean)) {
-                return null;
-            }
-
-            // Exact match nama/email/username
-            if (isset($userMap[$clean])) {
-                return $userMap[$clean];
-            }
-
-            // Exact match alias/nickname
-            if (isset($aliasMap[$clean])) {
-                return $aliasMap[$clean];
-            }
-
-            foreach ($aliasMap as $aliasKey => $u) {
-                if ($aliasKey === $clean || str_starts_with($clean, $aliasKey . ' ') || str_contains($clean, $aliasKey)) {
-                    return $u;
-                }
-            }
-
-            // Word token match (misal: "Rio" dicocokkan ke "Muhammad Rio Pratama")
-            $candidates = [];
-            foreach ($users as $u) {
-                $uName = strtolower(trim((string) $u->name));
-                $uWords = array_filter(explode(' ', $uName), fn($w) => strlen($w) >= 2);
-                $isRamayana = ($u->role?->slug === 'karyawan_ramayana') || str_contains(strtolower($u->division?->name ?? ''), 'ramayana');
-
-                if (in_array($clean, $uWords, true)) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 100 : 80];
-                    continue;
-                }
-
-                if ($uName === $clean || str_starts_with($uName, $clean . ' ')) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 95 : 75];
-                    continue;
-                }
-
-                if (str_contains($uName, $clean) && strlen($clean) >= 3) {
-                    $candidates[] = ['user' => $u, 'score' => $isRamayana ? 70 : 50];
-                }
-            }
-
-            if (!empty($candidates)) {
-                usort($candidates, fn($a, $b) => $b['score'] <=> $a['score']);
-                return $candidates[0]['user'];
-            }
-
-            return null;
-        };
-
-        $currentEmployee    = null;
+        $validStatuses      = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Cuti'];
         $importedCount      = 0;
         $skippedCount       = 0;
         $skippedLockedCount = 0;
         $skippedDetails     = [];
+        $importedDates      = [];
 
-        for ($i = $headerRowIndex + 1; $i < count($rows); $i++) {
-            $row = $rows[$i];
+        foreach ($extractedItems as $item) {
+            $employee = $item['employee'];
+            $rowLabel = $item['sheet_name'] !== ''
+                ? "{$item['sheet_name']} baris {$item['row_number']}"
+                : "Baris {$item['row_number']}";
 
-            // 1. Cek apakah seluruh baris kosong
-            $isRowEmpty = true;
-            foreach ($row as $cell) {
-                if ($cell !== null && trim((string) $cell) !== '') {
-                    $isRowEmpty = false;
-                    break;
+            if (!$employee instanceof User) {
+                $skippedCount++;
+                if (count($skippedDetails) < 5 && $item['raw_name'] !== '') {
+                    $skippedDetails[] = "{$rowLabel} ('{$item['raw_name']}' tidak terdaftar)";
                 }
-            }
-            if ($isRowEmpty) {
                 continue;
             }
 
-            // 2. Abaikan baris panduan/contoh di template
-            $rowAllText = strtolower(implode(' ', array_map('strval', $row)));
+            // Auto-remember alias jika nama panggilan di Excel valid dan berbeda dengan nama asli
+            $rawName = $item['raw_name'];
             if (
-                str_contains($rowAllText, 'nama lengkap') ||
-                str_contains($rowAllText, 'sesuai sistem') ||
-                str_contains($rowAllText, 'cukup di baris pertama') ||
-                str_contains($rowAllText, 'format:') ||
-                str_contains($rowAllText, 'format :') ||
-                str_contains($rowAllText, 'template import') ||
-                str_contains($rowAllText, 'dd/mm/yyyy') ||
-                str_contains($rowAllText, 'yyyy-mm-dd') ||
-                str_contains($rowAllText, 'hh:mm')
+                $rawName !== '' &&
+                strcasecmp($rawName, $employee->name) !== 0 &&
+                strlen($rawName) >= 2 &&
+                !preg_match('/^[\d\/\-.:]+$/', $rawName)
             ) {
-                continue;
-            }
-
-            // 3. Cek Nama Karyawan di baris ini
-            $cellNama = isset($row[$colNama]) ? trim((string) $row[$colNama]) : '';
-
-            if (!empty($cellNama)) {
-                $matched = $findUser($cellNama);
-                if ($matched instanceof User) {
-                    $currentEmployee = $matched;
-                    // Auto-remember alias jika beda dengan nama asli
-                    if (strcasecmp($cellNama, $matched->name) !== 0 && strlen($cellNama) >= 2) {
-                        $currNick = (string) ($matched->nickname ?? '');
-                        $existAliases = array_map('trim', array_map('strtolower', preg_split('/[,;|]/', $currNick)));
-                        if (!in_array(strtolower($cellNama), $existAliases, true)) {
-                            $newNick = empty($currNick) ? $cellNama : ($currNick . ', ' . $cellNama);
-                            $matched->update(['nickname' => $newNick]);
-                            $matched->nickname = $newNick;
-                        }
-                    }
-                } else {
-                    $currentEmployee = false; // Tandai nama tidak ditemukan
-                    $skippedCount++;
-                    if (count($skippedDetails) < 5) {
-                        $skippedDetails[] = "Baris " . ($i + 1) . " ('$cellNama' tidak terdaftar)";
-                    }
+                $currNick     = (string) ($employee->nickname ?? '');
+                $existAliases = array_map('trim', array_map('strtolower', preg_split('/[,;|]/', $currNick)));
+                if (!in_array(strtolower($rawName), $existAliases, true)) {
+                    $newNick = empty($currNick) ? $rawName : ($currNick . ', ' . $rawName);
+                    $employee->update(['nickname' => $newNick]);
+                    $employee->nickname = $newNick;
                 }
             }
 
-            // Jika belum ada nama karyawan yang valid, lewati baris ini
-            if (!$currentEmployee instanceof User) {
-                if ($currentEmployee === false && empty($cellNama)) {
-                    $skippedCount++;
-                }
-                continue;
-            }
-
-            $employee = $currentEmployee;
-
-            // 4. Parsing Tanggal (Mendukung DD/MM/YYYY, YYYY-MM-DD, Excel Date Serial)
-            $tanggalRaw = isset($row[$colTanggal]) ? trim((string) $row[$colTanggal]) : '';
-            $targetDate = $this->parseImportDate($tanggalRaw);
-
+            $targetDate = $this->parseImportDate($item['tanggal_raw']);
             if (empty($targetDate)) {
                 $skippedCount++;
                 if (count($skippedDetails) < 5) {
-                    $skippedDetails[] = "Baris " . ($i + 1) . " (Tanggal '$tanggalRaw' tidak valid)";
+                    $skippedDetails[] = "{$rowLabel} (Tanggal '{$item['tanggal_raw']}' tidak valid)";
                 }
                 continue;
             }
@@ -1852,41 +1965,29 @@ class AttendanceMonitoringController extends Controller
 
             if ($existing && $existing->is_locked) {
                 $skippedLockedCount++;
-                continue; // Dilindungi, jangan ditimpa
-            }
-
-            // 5. Parsing Jam Masuk (Mendukung HH:MM, HH,MM koma, HH.MM titik, Serial Excel)
-            $checkInRaw       = isset($row[$colCheckIn]) ? trim((string) $row[$colCheckIn]) : '';
-            $checkInFormatted = $this->parseImportTime($checkInRaw);
-
-            // 6. Parsing Jam Pulang
-            $checkOutRaw       = isset($row[$colCheckOut]) ? trim((string) $row[$colCheckOut]) : '';
-            $checkOutFormatted = $this->parseImportTime($checkOutRaw);
-
-            // Jika jam masuk dan jam pulang keduanya kosong, lewati
-            if (empty($checkInFormatted) && empty($checkOutFormatted)) {
                 continue;
             }
 
-            // 7. Status — Jika kolom Status kosong, otomatis = 'Hadir'
-            $statusRaw     = isset($row[$colStatus]) ? trim((string) $row[$colStatus]) : '';
-            $validStatuses = ['Hadir', 'Terlambat', 'Izin', 'Sakit', 'Cuti'];
-            $status        = 'Hadir'; // Default: Hadir
-            if (!empty($statusRaw)) {
+            $checkInFormatted  = $this->parseImportTime($item['check_in_raw']);
+            $checkOutFormatted = $this->parseImportTime($item['check_out_raw']);
+
+            $status = 'Hadir';
+            if ($item['status_raw'] !== '') {
                 foreach ($validStatuses as $vs) {
-                    if (strcasecmp($statusRaw, $vs) === 0) {
+                    if (strcasecmp($item['status_raw'], $vs) === 0) {
                         $status = $vs;
                         break;
                     }
                 }
             }
 
-            // 8. Catatan
-            $noteRaw = isset($row[$colCatatan]) && !empty(trim((string) $row[$colCatatan])) 
-                ? trim((string) $row[$colCatatan]) 
-                : 'Import Massal Absensi';
+            if (empty($checkInFormatted) && empty($checkOutFormatted) && !in_array($status, ['Izin', 'Sakit', 'Cuti'])) {
+                continue;
+            }
 
-            // 9. Hitung Keterlambatan
+            $noteRaw = $item['note_raw'] !== '' ? $item['note_raw'] : 'Import Massal Absensi';
+
+            // Hitung Keterlambatan
             $latenessMinutes = 0;
             if ($checkInFormatted && !in_array($status, ['Izin', 'Sakit', 'Cuti'])) {
                 $userDivision     = $employee->division ? strtolower(trim((string) $employee->division->name)) : '';
@@ -1903,7 +2004,7 @@ class AttendanceMonitoringController extends Controller
                 }
             }
 
-            // 10. Hitung Is Pulang Cepat
+            // Hitung Is Pulang Cepat
             $isPulangCepat = false;
             if ($checkOutFormatted && $checkInFormatted) {
                 $userDivision  = $employee->division ? strtolower(trim((string) $employee->division->name)) : '';
@@ -1939,8 +2040,8 @@ class AttendanceMonitoringController extends Controller
                 ]
             );
 
-                $importedDates[] = $targetDate;
-                $importedCount++;
+            $importedDates[] = $targetDate;
+            $importedCount++;
         }
 
         $msg = "✅ Berhasil meng-import {$importedCount} data absensi.";

@@ -33,6 +33,56 @@ class ExcelImportReader
      */
     public static function readRows(string $path, string $originalExtension = ''): array
     {
+        [$spreadsheet, $isLegacyXls] = self::loadSpreadsheet($path, $originalExtension);
+
+        try {
+            $sheet = $spreadsheet->getActiveSheet();
+            return self::extractSheetRows($sheet, $isLegacyXls);
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unset($spreadsheet);
+        }
+    }
+
+    /**
+     * Membaca seluruh sheet yang berisi data dari file Excel/CSV.
+     * Berguna untuk file rekap multi-sheet (misalnya 1 sheet per karyawan/toko)
+     * agar semua sheet ikut terbaca saat import.
+     *
+     * @return array<int, array{sheet_name: string, rows: array<int, array<int, mixed>>}>
+     */
+    public static function readAllSheetRows(string $path, string $originalExtension = ''): array
+    {
+        [$spreadsheet, $isLegacyXls] = self::loadSpreadsheet($path, $originalExtension);
+
+        try {
+            $sheetsData = [];
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                $rows = self::extractSheetRows($sheet, $isLegacyXls);
+                if (!self::sheetHasContent($rows)) {
+                    continue;
+                }
+
+                $sheetsData[] = [
+                    'sheet_name' => (string) $sheet->getTitle(),
+                    'rows'       => $rows,
+                ];
+            }
+
+            return $sheetsData;
+        } finally {
+            $spreadsheet->disconnectWorksheets();
+            unset($spreadsheet);
+        }
+    }
+
+    /**
+     * Membuat reader sesuai ekstensi original dan memuat spreadsheet secara hemat memori.
+     *
+     * @return array{0: \PhpOffice\PhpSpreadsheet\Spreadsheet, 1: bool}
+     */
+    private static function loadSpreadsheet(string $path, string $originalExtension = ''): array
+    {
         $ext = strtolower($originalExtension ?: pathinfo($path, PATHINFO_EXTENSION));
         $isLegacyXls = ($ext === 'xls');
 
@@ -56,9 +106,14 @@ class ExcelImportReader
         // (termasuk teks berformat seperti "-1.00 PSG") tetap terbaca apa adanya.
         $reader->setReadDataOnly(true);
 
-        $spreadsheet = $reader->load($path);
-        $sheet       = $spreadsheet->getActiveSheet();
+        return [$reader->load($path), $isLegacyXls];
+    }
 
+    /**
+     * Mengekstrak array baris dari satu worksheet sampai batas data terakhir.
+     */
+    private static function extractSheetRows(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet, bool $isLegacyXls): array
+    {
         // Batasi ke kolom/baris yang benar-benar berisi data (lihat catatan di atas).
         $highestDataColumn = $sheet->getHighestDataColumn();
         $highestDataRow    = $sheet->getHighestDataRow();
@@ -81,6 +136,22 @@ class ExcelImportReader
         }
 
         return $rows;
+    }
+
+    /**
+     * Mengecek apakah suatu worksheet minimal memiliki 1 sel berisi teks/angka.
+     */
+    private static function sheetHasContent(array $rows): bool
+    {
+        foreach ($rows as $row) {
+            foreach ($row as $cell) {
+                if ($cell !== null && trim((string) $cell) !== '') {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }
 

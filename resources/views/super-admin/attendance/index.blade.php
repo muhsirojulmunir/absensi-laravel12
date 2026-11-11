@@ -492,7 +492,8 @@
         
         {{-- Modal Box (Dinamis: max-w-lg untuk Upload/Loading, max-w-6xl untuk Preview) --}}
         <div class="relative bg-white dark:bg-dark-card rounded-2xl shadow-2xl border border-slate-200/80 dark:border-slate-800 transition-all duration-300 z-10 overflow-hidden flex flex-col"
-             :class="step === 'preview' ? 'w-full max-w-6xl max-h-[92vh]' : 'w-full max-w-lg max-h-[90vh]'">
+             :class="step === 'preview' ? 'w-full max-w-6xl max-h-[92vh]' : 'w-full max-w-lg max-h-[90vh]'"
+             :style="step === 'preview' ? 'max-height: 92vh;' : 'max-height: 90vh;'">
             
             {{-- Header --}}
             <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between bg-slate-50/70 dark:bg-slate-900/40 flex-shrink-0">
@@ -625,13 +626,27 @@
                 </div>
 
                 {{-- Helper tip --}}
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between px-1">
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
                     <span>💡 <em>Anda dapat mengubah Karyawan, Tanggal, Jam, dan Status langsung di tabel. Baris yang diperbaiki akan otomatis menjadi valid.</em></span>
-                    <span class="hidden sm:inline text-slate-400">File: <strong class="text-slate-700 dark:text-slate-300" x-text="fileName"></strong></span>
+                    <div class="flex items-center gap-2">
+                        <template x-if="invalidCount > 0 && filterTab === 'all'">
+                            <button type="button" @click="filterTab = 'invalid'"
+                                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 font-bold hover:underline cursor-pointer">
+                                ⚠️ <span x-text="invalidCount"></span> perlu diperbaiki (Filter)
+                            </button>
+                        </template>
+                        <span class="hidden sm:inline text-slate-400">
+                            File: <strong class="text-slate-700 dark:text-slate-300" x-text="fileName"></strong>
+                            <template x-if="sheetCount > 1">
+                                <span class="ml-1 text-indigo-600 dark:text-indigo-400 font-semibold">(<span x-text="sheetCount"></span> sheet)</span>
+                            </template>
+                        </span>
+                    </div>
                 </div>
 
                 {{-- Table Container --}}
-                <div class="overflow-y-auto max-h-[50vh] rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-dark-card shadow-xs">
+                <div class="overflow-auto max-h-[50vh] rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-dark-card shadow-xs"
+                     style="max-height: 50vh;">
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-900/90 backdrop-blur-xs text-[10.5px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider border-b border-slate-200 dark:border-slate-800">
                             <tr>
@@ -649,8 +664,13 @@
                         <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
                             <template x-for="(row, idx) in filteredRows" :key="row.id || idx">
                                 <tr :class="!row.is_valid ? 'bg-rose-50/40 dark:bg-rose-950/20 hover:bg-rose-50/70' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'" class="transition-colors">
-                                    {{-- Row Number --}}
-                                    <td class="py-2 px-3 text-center text-slate-400 text-[11px] tabular-nums" x-text="row.row_number"></td>
+                                    {{-- Row Number & Sheet --}}
+                                    <td class="py-2 px-3 text-center text-slate-400 text-[11px] tabular-nums">
+                                        <span x-text="row.row_number"></span>
+                                        <template x-if="sheetCount > 1 && row.sheet_name">
+                                            <span class="block text-[9px] text-indigo-500 dark:text-indigo-400 font-semibold truncate max-w-[70px] mx-auto" :title="row.sheet_name" x-text="row.sheet_name"></span>
+                                        </template>
+                                    </td>
 
                                     {{-- Status Validasi --}}
                                     <td class="py-2 px-3">
@@ -682,14 +702,16 @@
                                     {{-- Nama Karyawan --}}
                                     <td class="py-2 px-3">
                                         <div class="space-y-1">
-                                            <select x-model.number="row.user_id" @change="validateRow(row)"
+                                            <select x-model.number="row.user_id"
+                                                    x-effect="$nextTick(() => { $el.value = row.user_id ? String(row.user_id) : ''; })"
+                                                    @change="validateRow(row)"
                                                     :class="!row.user_id ? 'border-rose-400 dark:border-rose-500 bg-rose-50/60 dark:bg-rose-900/30 text-rose-900 dark:text-rose-200' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100'"
                                                     class="w-full text-xs font-semibold rounded-lg py-1 px-2 border focus:ring-1 focus:ring-indigo-500 focus:outline-none">
                                                 <option value="" disabled :selected="!row.user_id">
                                                     ⚠️ Pilih Karyawan...
                                                 </option>
                                                 <template x-for="emp in employees" :key="emp.id">
-                                                    <option :value="emp.id" x-text="emp.label" :selected="row.user_id === emp.id"></option>
+                                                    <option :value="emp.id" x-text="emp.label" :selected="String(row.user_id) === String(emp.id)"></option>
                                                 </template>
                                             </select>
                                             <template x-if="row.raw_name">
@@ -704,7 +726,7 @@
                                     <td class="py-2 px-3">
                                         <input type="date" x-model="row.date" @change="validateRow(row)"
                                                :class="!row.date ? 'border-rose-400 bg-rose-50 text-rose-900' : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100'"
-                                               class="w-full text-[11px] font-semibold rounded-lg py-1 px-1.5 border focus:ring-1 focus:ring-indigo-500 focus:outline-none [color-scheme:dark]">
+                                               class="w-full text-[11px] font-semibold rounded-lg py-1 px-1.5 border focus:ring-1 focus:ring-indigo-500 focus:outline-none dark:[color-scheme:dark]">
                                     </td>
 
                                     {{-- Jam Masuk --}}
@@ -939,6 +961,7 @@ function importAttendanceManager() {
         step: 'upload', // 'upload', 'loading', 'preview', 'saving'
         file: null,
         fileName: '',
+        sheetCount: 1,
         errorMessage: '',
         parsedRows: [],
         employees: [],
@@ -959,6 +982,7 @@ function importAttendanceManager() {
             this.step = 'upload';
             this.file = null;
             this.fileName = '';
+            this.sheetCount = 1;
             this.errorMessage = '';
             this.parsedRows = [];
             this.employees = [];
@@ -992,9 +1016,10 @@ function importAttendanceManager() {
                 list = list.filter(r => {
                     const raw = (r.raw_name || '').toLowerCase();
                     const date = (r.date || '').toLowerCase();
+                    const sheet = (r.sheet_name || '').toLowerCase();
                     const emp = this.employees.find(e => e.id === r.user_id);
                     const empName = emp ? emp.name.toLowerCase() : '';
-                    return raw.includes(q) || date.includes(q) || empName.includes(q);
+                    return raw.includes(q) || date.includes(q) || sheet.includes(q) || empName.includes(q);
                 });
             }
             return list;
@@ -1036,19 +1061,12 @@ function importAttendanceManager() {
                     throw new Error(data.message || 'Gagal memproses file.');
                 }
 
-                // Urutkan baris yang invalid di atas agar pengguna langsung menyadari data yang perlu diperbaiki
-                const rows = data.rows || [];
-                rows.sort((a, b) => (a.is_valid === b.is_valid) ? 0 : a.is_valid ? 1 : -1);
-
-                this.parsedRows = rows;
+                // Tampilkan seluruh baris (valid & bermasalah) agar data karyawan yang sudah cocok tetap langsung terlihat
+                this.parsedRows = data.rows || [];
                 this.employees = data.employees || [];
+                this.sheetCount = data.sheet_count || 1;
+                this.filterTab = 'all';
                 this.step = 'preview';
-
-                if (this.invalidCount > 0) {
-                    this.filterTab = 'invalid';
-                } else {
-                    this.filterTab = 'all';
-                }
             } catch (err) {
                 this.step = 'upload';
                 this.errorMessage = err.message || 'Terjadi kesalahan saat membaca file.';
@@ -1063,7 +1081,12 @@ function importAttendanceManager() {
             if (!row.date || !row.date.match(/^\d{4}-\d{2}-\d{2}$/)) {
                 errors.push('Tanggal tidak valid (YYYY-MM-DD)');
             } else {
-                const todayStr = new Date().toISOString().split('T')[0];
+                const now = new Date();
+                const todayStr = [
+                    now.getFullYear(),
+                    String(now.getMonth() + 1).padStart(2, '0'),
+                    String(now.getDate()).padStart(2, '0')
+                ].join('-');
                 if (row.date > todayStr) {
                     errors.push('Tanggal tidak boleh di masa depan (melebihi hari ini)');
                 }
