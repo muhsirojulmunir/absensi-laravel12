@@ -220,10 +220,17 @@
                                         @endif
                                     </td>
                                     <td class="px-5 py-3">
-                                        @if($att->is_pulang_cepat)
+                                        @php
+                                            $attDateKey = \Carbon\Carbon::parse($att->date)->toDateString();
+                                            $kurang8JamLabel = $report['kurang_8_jam_by_date'][$attDateKey] ?? null;
+                                        @endphp
+                                        @if($att->is_pulang_cepat || $kurang8JamLabel)
                                             <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
                                                 Ya
                                             </span>
+                                            @if($kurang8JamLabel)
+                                                <p class="text-red-600 dark:text-red-400 text-[11px] font-medium mt-1">{{ $kurang8JamLabel }}</p>
+                                            @endif
                                         @else
                                             <span class="text-xs text-slate-400">Tidak</span>
                                         @endif

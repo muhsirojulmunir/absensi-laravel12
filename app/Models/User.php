@@ -41,6 +41,8 @@ class User extends Authenticatable
         'otp_expires_at',
         'fcm_token',
         'is_active',
+        'enforce_min_work_hours',
+        'min_work_hours',
         'location_id',
         'additional_location_ids',
     ];
@@ -130,7 +132,32 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'otp_expires_at' => 'datetime',
             'additional_location_ids' => 'array',
+            'enforce_min_work_hours' => 'boolean',
+            'min_work_hours' => 'float',
         ];
+    }
+
+    /**
+     * Jam kerja minimal (dalam jam) yang berlaku untuk karyawan.
+     */
+    public function getRequiredWorkHours(): float
+    {
+        if ($this->min_work_hours !== null && (float) $this->min_work_hours > 0) {
+            return (float) $this->min_work_hours;
+        }
+
+        return 8.0;
+    }
+
+    /**
+     * Menentukan apakah karyawan Ramayana ini wajib memenuhi jam kerja penuh
+     * sebelum tombol absen keluar dapat muncul dan digunakan.
+     */
+    public function isStrictWorkHoursEnforced(): bool
+    {
+        return ($this->role?->slug === 'karyawan_ramayana')
+            && (bool) $this->enforce_min_work_hours
+            && $this->getRequiredWorkHours() > 0;
     }
 
     public static function generateNextEmployeeId($roleId)

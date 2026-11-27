@@ -324,11 +324,24 @@ class AttendanceController extends Controller
         $isPulangCepat = false;
 
         if ($user->role->slug === 'karyawan_ramayana') {
+            $requiredHours   = $user->getRequiredWorkHours();
+            $requiredMinutes = (int) round($requiredHours * 60);
+
             if ($attendance && $attendance->check_in) {
-                $dateStr = $attendance->date instanceof \Carbon\Carbon ? $attendance->date->format('Y-m-d') : explode(' ', (string)$attendance->date)[0];
-                $clockInTime = \Carbon\Carbon::parse($dateStr . ' ' . $attendance->check_in);
-                $minutesWorked = $clockInTime->diffInMinutes($now);
-                $isPulangCepat = $minutesWorked < (8 * 60);
+                $dateStr       = $attendance->date instanceof \Carbon\Carbon ? $attendance->date->format('Y-m-d') : explode(' ', (string)$attendance->date)[0];
+                $clockInTime   = \Carbon\Carbon::parse($dateStr . ' ' . $attendance->check_in);
+                $minutesWorked = (int) $clockInTime->diffInMinutes($now, false);
+
+                if ($user->isStrictWorkHoursEnforced() && $minutesWorked < $requiredMinutes) {
+                    $unlockTime = $clockInTime->copy()->addMinutes($requiredMinutes)->format('H:i');
+                    $reqLabel   = rtrim(rtrim(number_format($requiredHours, 1, ',', ''), '0'), ',');
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Aturan absen Anda mewajibkan minimal {$reqLabel} jam kerja. Absen keluar baru dapat dilakukan mulai pukul {$unlockTime} WIB.",
+                    ]);
+                }
+
+                $isPulangCepat = $minutesWorked < $requiredMinutes;
             } else {
                 $isPulangCepat = false;
             }

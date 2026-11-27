@@ -32,6 +32,9 @@
                             <div class="min-w-0">
                                 <p class="font-semibold text-slate-900 dark:text-slate-100 leading-tight">{{ $item['label'] }}</p>
                                 <p class="text-slate-500 dark:text-slate-400 text-[11px] mt-0.5 font-medium">{!! $item['jam_detail'] !!}</p>
+                                @if(!empty($item['kurang_8_jam_label']))
+                                    <p class="text-red-600 dark:text-red-400 text-[11px] mt-0.5 font-medium">{{ $item['kurang_8_jam_label'] }}</p>
+                                @endif
                                 @if(!empty($item['note']))
                                     <p class="text-slate-400 dark:text-slate-500 text-[10px] italic mt-0.5">Catatan: {{ $item['note'] }}</p>
                                 @endif

@@ -236,7 +236,7 @@
 
                 <!-- Clock In / Clock Out Buttons -->
                 <div class="max-w-[320px] mx-auto my-6 w-full relative z-10"
-                     :class="modeHanyaPulang ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-4'">
+                     :class="(modeHanyaPulang || !tampilkanKolomAbsenKeluar) ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-4'">
                     <!-- Clock In (disembunyikan saat mode "pulang saja") -->
                     <button x-show="!modeHanyaPulang" @click="submitAttendance('in')" :disabled="!isWithinRange || isSubmitting || hasCheckedIn"
                         :class="{
@@ -262,8 +262,8 @@
                         </div>
                     </button>
 
-                    <!-- Clock Out -->
-                    <button @click="submitAttendance('out')"
+                    <!-- Clock Out (disembunyikan saat aturan ketat wajib jam kerja aktif dan belum terpenuhi) -->
+                    <button x-show="tampilkanKolomAbsenKeluar" @click="submitAttendance('out')"
                         :disabled="!isWithinRange || isSubmitting || !bisaAbsenKeluar" :class="{
                                         'bg-orange-500 text-white hover:bg-orange-600 shadow-md shadow-orange-500/10 active:scale-95': isWithinRange && bisaAbsenKeluar && !isSubmitting,
                                         'bg-slate-50 dark:bg-slate-900/60 text-slate-350 dark:text-slate-700 border border-slate-200/30 dark:border-slate-850 cursor-not-allowed': !isWithinRange || !bisaAbsenKeluar,
@@ -303,6 +303,10 @@
                     </div>
                     <span class="text-[9px] font-semibold text-slate-450 uppercase tracking-widest" x-show="isEarlyLeave"
                         x-text="estimatedOutText"></span>
+                    <span class="text-[10px] font-bold text-rose-500 dark:text-rose-400 tracking-wide mt-0.5"
+                        x-show="strictLockAktif" x-cloak>
+                        🔒 Wajib <span x-text="requiredHoursLabel"></span> jam kerja penuh — Kolom Absen Keluar muncul otomatis setelah terpenuhi.
+                    </span>
                 </div>
 
                 <!-- Distance Info -->
@@ -341,7 +345,7 @@
                          otomatis dicap tanggal/jam/nama sehingga tidak bisa dimanipulasi, dan
                          absennya langsung tercatat SAH tanpa perlu approval. --}}
                     <div class="max-w-[320px] mx-auto w-full mt-3"
-                         :class="modeHanyaPulang ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-4'">
+                         :class="(modeHanyaPulang || !tampilkanKolomAbsenKeluar) ? 'grid grid-cols-1' : 'grid grid-cols-2 gap-4'">
                         <button x-show="!modeHanyaPulang" type="button" @click="bukaKameraAbsenManual('in')"
                             :disabled="isSubmitting || hasCheckedIn"
                             :class="(hasCheckedIn || isSubmitting) ? 'opacity-40 cursor-not-allowed border-slate-200 dark:border-slate-800 text-slate-400' : 'border-blue-200 dark:border-blue-900 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/30 active:scale-95 cursor-pointer'"
@@ -349,7 +353,7 @@
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                             Absen Manual Masuk
                         </button>
-                        <button type="button" @click="bukaKameraAbsenManual('out')"
+                        <button x-show="tampilkanKolomAbsenKeluar" type="button" @click="bukaKameraAbsenManual('out')"
                             :disabled="isSubmitting || !bisaAbsenKeluar"
                             :class="(!bisaAbsenKeluar || isSubmitting) ? 'opacity-40 cursor-not-allowed border-slate-200 dark:border-slate-800 text-slate-400' : 'border-orange-200 dark:border-orange-900 text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-950/30 active:scale-95 cursor-pointer'"
                             class="flex items-center justify-center gap-1.5 text-[9px] font-bold uppercase tracking-widest py-2.5 rounded-xl border transition-all">
@@ -736,17 +740,32 @@
                                  barisnya ada. Ini penting sejak absen pulang bisa dilakukan tanpa absen
                                  masuk (mode pulang saja), yang membuat baris absensi bisa ada tapi
                                  check_in-nya kosong. --}}
+                @php
+                    $isRamayanaUser = Auth::user()->role->slug === 'karyawan_ramayana';
+                    $userRequiredHours = $isRamayanaUser ? Auth::user()->getRequiredWorkHours() : 8;
+                    $strictHoursEnforced = Auth::user()->isStrictWorkHoursEnforced();
+                    $initialEarlyLeave = false;
+                    if ($todayAttendance && $todayAttendance->check_in && !$todayAttendance->check_out) {
+                        $attDateStr = $todayAttendance->date instanceof \Carbon\Carbon
+                            ? $todayAttendance->date->format('Y-m-d')
+                            : explode(' ', (string) $todayAttendance->date)[0];
+                        $workedMinutes = (int) \Carbon\Carbon::parse($attDateStr . ' ' . $todayAttendance->check_in)
+                            ->diffInMinutes(\Carbon\Carbon::now(), false);
+                        $initialEarlyLeave = $workedMinutes < (int) round($userRequiredHours * 60);
+                    }
+                @endphp
                 hasCheckedIn: {{ ($todayAttendance && $todayAttendance->check_in) ? 'true' : 'false' }},
                 hasCheckedOut: {{ ($todayAttendance && $todayAttendance->check_out) ? 'true' : 'false' }},
                 checkInTime: '{{ $todayAttendance ? $todayAttendance->check_in : '' }}',
-                requiredHours: {{ Auth::user()->role->slug === 'karyawan_ramayana' ? 8 : 8 }},
+                requiredHours: {{ $userRequiredHours }},
+                strictWorkHours: {{ $strictHoursEnforced ? 'true' : 'false' }},
 
                 {{-- ── Mode "Pulang Saja" (khusus Karyawan Ramayana) ─────────────────
                      Kalau karyawan belum absen masuk dan jam sudah >= 16:00, maka yang
                      ditampilkan HANYA tombol Absen Keluar. Tujuannya supaya karyawan yang
                      lupa absen masuk tidak keliru tercatat sebagai "absen masuk" di sore/
                      malam hari. Staff kantor & live streamer TIDAK terkena aturan ini. --}}
-                isRamayana: {{ Auth::user()->role->slug === 'karyawan_ramayana' ? 'true' : 'false' }},
+                isRamayana: {{ $isRamayanaUser ? 'true' : 'false' }},
                 jamPulangSaja: 16,
                 jamSekarang: new Date().getHours(),
                 get modeHanyaPulang() {
@@ -757,6 +776,21 @@
                 },
                 get bisaAbsenKeluar() {
                     return (this.hasCheckedIn || this.modeHanyaPulang) && !this.hasCheckedOut;
+                },
+                get requiredHoursLabel() {
+                    return Number.isInteger(this.requiredHours)
+                        ? String(this.requiredHours)
+                        : String(this.requiredHours).replace('.', ',');
+                },
+                get strictLockAktif() {
+                    return this.isRamayana
+                        && this.strictWorkHours
+                        && this.hasCheckedIn
+                        && !this.hasCheckedOut
+                        && this.isEarlyLeave;
+                },
+                get tampilkanKolomAbsenKeluar() {
+                    return !this.strictLockAktif;
                 },
                 locations: [
                     @if(Auth::user()->role->slug == 'karyawan_ramayana')
@@ -781,7 +815,7 @@
                 userLong: null,
                 gpsAlertShown: false,
 
-                isEarlyLeave: false,
+                isEarlyLeave: {{ $initialEarlyLeave ? 'true' : 'false' }},
                 timeLeftText: '',
                 estimatedOutText: '',
 
@@ -795,7 +829,7 @@
                 bukaKameraAbsenManual(tipe) {
                     if (this.isSubmitting) return;
                     if (tipe === 'in' && (this.hasCheckedIn || this.modeHanyaPulang)) return;
-                    if (tipe === 'out' && !this.bisaAbsenKeluar) return;
+                    if (tipe === 'out' && (!this.bisaAbsenKeluar || this.strictLockAktif)) return;
                     this.manualTipe = tipe;
                     this.manualFotoData = '';
                     this.$refs.absenManualCameraInput.click();
@@ -977,8 +1011,8 @@
                     const isDark = document.documentElement.classList.contains('dark');
                     const swalOptions = this.isRamayana
                         ? {
-                            title: 'Belum 8 Jam Kerja',
-                            text: 'Absenmu belum 8 jam kerja, apakah anda yakin untuk melakukan absen?',
+                            title: `Belum ${this.requiredHoursLabel} Jam Kerja`,
+                            text: `Absenmu belum ${this.requiredHoursLabel} jam kerja, apakah anda yakin untuk melakukan absen?`,
                             icon: 'warning',
                             showCancelButton: true,
                             confirmButtonColor: '#ef4444',
@@ -1083,6 +1117,17 @@
                     };
 
                     if (tipe === 'out' && this.isRamayana) {
+                        if (this.strictWorkHours && this.belumMemenuhiJamKerja()) {
+                            Swal.fire({
+                                title: `Belum ${this.requiredHoursLabel} Jam Kerja`,
+                                text: `Aturan absen Anda mewajibkan minimal ${this.requiredHoursLabel} jam kerja sebelum dapat absen keluar.`,
+                                icon: 'warning',
+                                background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
+                                color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
+                                confirmButtonColor: '#2563eb'
+                            });
+                            return;
+                        }
                         this.konfirmasiCheckoutJikaBelumPenuh(proceedManual);
                     } else {
                         proceedManual();
@@ -1239,7 +1284,7 @@
                     if (type === 'in' && (this.hasCheckedIn || this.modeHanyaPulang)) return;
                     // Absen keluar kini boleh dilakukan tanpa absen masuk saat mode
                     // "pulang saja" aktif (Karyawan Ramayana, jam >= 16:00).
-                    if (type === 'out' && !this.bisaAbsenKeluar) return;
+                    if (type === 'out' && (!this.bisaAbsenKeluar || this.strictLockAktif)) return;
 
                     const proceed = () => {
                         this.isSubmitting = true;

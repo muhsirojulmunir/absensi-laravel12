@@ -95,6 +95,8 @@ Route::middleware(['auth'])->group(function () {
 
         // Ramayana Stocks
         Route::get('/top-products', [App\Http\Controllers\Shared\TopProductController::class, 'index'])->name('top-products.index');
+        Route::get('/attendance-rules', [App\Http\Controllers\Shared\AttendanceRuleController::class, 'index'])->name('attendance-rules.index');
+        Route::post('/attendance-rules', [App\Http\Controllers\Shared\AttendanceRuleController::class, 'update'])->name('attendance-rules.update');
         Route::get('/ramayana-stocks', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'index'])->name('ramayana-stocks.index');
         Route::get('/ramayana-stocks/download-template', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'downloadTemplate'])->name('ramayana-stocks.download-template');
         Route::get('/ramayana-stocks/{user}', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'show'])->name('ramayana-stocks.show');
@@ -161,6 +163,8 @@ Route::middleware(['auth'])->group(function () {
 
         // Sales Reports
         Route::get('/top-products', [App\Http\Controllers\Shared\TopProductController::class, 'index'])->name('top-products.index');
+        Route::get('/attendance-rules', [App\Http\Controllers\Shared\AttendanceRuleController::class, 'index'])->name('attendance-rules.index');
+        Route::post('/attendance-rules', [App\Http\Controllers\Shared\AttendanceRuleController::class, 'update'])->name('attendance-rules.update');
         Route::get('/sales-reports', [App\Http\Controllers\Shared\SalesReportController::class, 'index'])->name('sales-reports.index');
 
         // Profile / Data Diri

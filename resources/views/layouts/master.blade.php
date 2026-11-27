@@ -242,6 +242,14 @@
                     <span class="text-[13px] font-medium" x-show="!collapsed" x-transition>Lokasi Counter</span>
                 </a>
 
+                <a href="{{ route('super-admin.attendance-rules.index') }}"
+                   class="flex items-center rounded-lg transition-all duration-200 {{ request()->routeIs('super-admin.attendance-rules.*') ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/10' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200' }}"
+                   :class="collapsed ? 'justify-center px-2 py-2.5' : 'space-x-2.5 px-3 py-2.5'"
+                   title="Aturan Absen">
+                    <svg class="w-[18px] h-[18px] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="text-[13px] font-medium" x-show="!collapsed" x-transition>Aturan Absen</span>
+                </a>
+
                 <a href="{{ route('super-admin.ramayana-stocks.index') }}"
                    class="flex items-center rounded-lg transition-all duration-200 {{ request()->routeIs('super-admin.ramayana-stocks.*') ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/10' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200' }}"
                    :class="collapsed ? 'justify-center px-2 py-2.5' : 'space-x-2.5 px-3 py-2.5'"
@@ -367,6 +375,14 @@
                    title="Analisis Top Produk">
                     <svg class="w-[18px] h-[18px] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>
                     <span class="text-[13px] font-medium" x-show="!collapsed" x-transition>Analisis Top Produk</span>
+                </a>
+
+                <a href="{{ route('pic_ramayana.attendance-rules.index') }}"
+                   class="flex items-center rounded-lg transition-all duration-200 {{ request()->routeIs('pic_ramayana.attendance-rules.*') ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/10' : 'text-slate-400 hover:bg-white/5 hover:text-slate-200' }}"
+                   :class="collapsed ? 'justify-center px-2 py-2.5' : 'space-x-2.5 px-3 py-2.5'"
+                   title="Aturan Absen">
+                    <svg class="w-[18px] h-[18px] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    <span class="text-[13px] font-medium" x-show="!collapsed" x-transition>Aturan Absen</span>
                 </a>
                 @endif
             @endif

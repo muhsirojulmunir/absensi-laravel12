@@ -81,14 +81,15 @@ class ReportController extends Controller
             $metrics = $this->calculateMetrics($empObj, $attendances, $leaves, $start, $effectiveEnd, $holidays);
 
             $report = [
-                'attendances'       => $attendances,
-                'leaves'            => $leaves,
-                'summary'           => $metrics['summary'],
-                'masuk_list'        => $metrics['masuk_list'],
-                'lupa_absen_list'   => $metrics['lupa_absen_list'],
-                'tidak_hadir_list'  => $metrics['tidak_hadir_list'],
-                'employee'          => $empObj,
-                'month'             => $month,
+                'attendances'          => $attendances,
+                'leaves'               => $leaves,
+                'summary'              => $metrics['summary'],
+                'masuk_list'           => $metrics['masuk_list'],
+                'lupa_absen_list'      => $metrics['lupa_absen_list'],
+                'tidak_hadir_list'     => $metrics['tidak_hadir_list'],
+                'kurang_8_jam_by_date' => $metrics['kurang_8_jam_by_date'],
+                'employee'             => $empObj,
+                'month'                => $month,
             ];
         } else {
             // Pre-load attendances and leaves untuk efisiensi
@@ -166,9 +167,10 @@ class ReportController extends Controller
         $totalSick  = 0;
         $totalAlpa  = 0;
 
-        $masukList      = [];
-        $lupaAbsenList  = [];
-        $tidakHadirList = [];
+        $masukList          = [];
+        $lupaAbsenList      = [];
+        $tidakHadirList     = [];
+        $kurang8JamByDate   = [];
 
         $cursor = $start->copy();
         while ($cursor->lte($effectiveEnd)) {
@@ -276,13 +278,32 @@ class ReportController extends Controller
                         $jamDetail = "Tercatat hadir (tanpa jam)";
                     }
 
+                    // Khusus Karyawan Ramayana: tandai jika total jam kerja < minimal jam kerja (default 8 jam) saat masuk & pulang terisi
+                    $kurang8JamLabel = null;
+                    if ($isRamayana && !empty($checkInRaw) && !empty($checkOutRaw)) {
+                        $requiredHours   = method_exists($employee, 'getRequiredWorkHours') ? $employee->getRequiredWorkHours() : 8.0;
+                        $requiredMinutes = (int) round($requiredHours * 60);
+                        $hoursLabel      = rtrim(rtrim(number_format($requiredHours, 1, ',', ''), '0'), ',');
+
+                        $clockInCarbon  = Carbon::parse($dateStr . ' ' . $checkInRaw);
+                        $clockOutCarbon = Carbon::parse($dateStr . ' ' . $checkOutRaw);
+                        $minutesWorked  = (int) $clockInCarbon->diffInMinutes($clockOutCarbon, false);
+
+                        if ($minutesWorked >= 0 && $minutesWorked < $requiredMinutes) {
+                            $durasiText       = $this->formatDurationLabel($minutesWorked);
+                            $kurang8JamLabel  = "Kerja kurang dari {$hoursLabel} jam kerja ({$durasiText})";
+                            $kurang8JamByDate[$dateStr] = $kurang8JamLabel;
+                        }
+                    }
+
                     $masukList[] = [
-                        'label'      => $label,
-                        'jam_detail' => $jamDetail,
-                        'status'     => $att->status ?? 'Hadir',
-                        'lupa_tag'   => $lupaTag,
-                        'is_lupa'    => ($isLupaMasuk || $isLupaPulang),
-                        'note'       => $att->note,
+                        'label'               => $label,
+                        'jam_detail'          => $jamDetail,
+                        'status'              => $att->status ?? 'Hadir',
+                        'lupa_tag'            => $lupaTag,
+                        'is_lupa'             => ($isLupaMasuk || $isLupaPulang),
+                        'kurang_8_jam_label'  => $kurang8JamLabel,
+                        'note'                => $att->note,
                     ];
                 }
             } elseif ($leave) {
@@ -367,9 +388,28 @@ class ReportController extends Controller
                 'total_sick'               => $totalSick,
                 'total_attendance_records' => $attendances->count(),
             ],
-            'masuk_list'       => $masukList,
-            'lupa_absen_list'  => $lupaAbsenList,
-            'tidak_hadir_list' => $tidakHadirList,
+            'masuk_list'           => $masukList,
+            'lupa_absen_list'      => $lupaAbsenList,
+            'tidak_hadir_list'     => $tidakHadirList,
+            'kurang_8_jam_by_date' => $kurang8JamByDate,
         ];
+    }
+
+    /**
+     * Format durasi menit menjadi teks jam & menit yang mudah dibaca.
+     */
+    private function formatDurationLabel(int $minutes): string
+    {
+        $hours = intdiv($minutes, 60);
+        $mins  = $minutes % 60;
+
+        if ($hours > 0 && $mins > 0) {
+            return "{$hours} jam {$mins} menit";
+        }
+        if ($hours > 0) {
+            return "{$hours} jam";
+        }
+
+        return "{$mins} menit";
     }
 }
