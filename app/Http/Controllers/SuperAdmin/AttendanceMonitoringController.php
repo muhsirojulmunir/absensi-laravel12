@@ -302,7 +302,7 @@ class AttendanceMonitoringController extends Controller
 
                 $clockInTime   = Carbon::parse($attendanceDateStr . ' ' . $attendance->check_in);
                 $minutesWorked = (int) $clockInTime->diffInMinutes($checkOutTime);
-                $isPulangCepat = $minutesWorked < (7 * 60);
+                $isPulangCepat = $minutesWorked < (8 * 60);
             }
         } elseif (str_contains($userDivision, 'gudang')) {
             $isPulangCepat = $request->check_out < '18:00';
@@ -1669,7 +1669,7 @@ class AttendanceMonitoringController extends Controller
                     $minutesWorked = (int) $checkInTime->diffInMinutes($checkOutTime);
 
                     if ($employee->role && $employee->role->slug === 'karyawan_ramayana') {
-                        $isPulangCepat = $minutesWorked < (7 * 60);
+                        $isPulangCepat = $minutesWorked < (8 * 60);
                     } elseif (str_contains($userDivision, 'gudang')) {
                         $isPulangCepat = $checkOutFormatted < '18:00:00';
                     } else {
@@ -2013,7 +2013,7 @@ class AttendanceMonitoringController extends Controller
                 $minutesWorked = (int) $checkInTime->diffInMinutes($checkOutTime);
 
                 if ($employee->role && $employee->role->slug === 'karyawan_ramayana') {
-                    $isPulangCepat = $minutesWorked < (7 * 60);
+                    $isPulangCepat = $minutesWorked < (8 * 60);
                 } elseif (str_contains($userDivision, 'gudang')) {
                     $isPulangCepat = $checkOutFormatted < '18:00:00';
                 } else {

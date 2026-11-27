@@ -328,7 +328,7 @@ class AttendanceController extends Controller
                 $dateStr = $attendance->date instanceof \Carbon\Carbon ? $attendance->date->format('Y-m-d') : explode(' ', (string)$attendance->date)[0];
                 $clockInTime = \Carbon\Carbon::parse($dateStr . ' ' . $attendance->check_in);
                 $minutesWorked = $clockInTime->diffInMinutes($now);
-                $isPulangCepat = $minutesWorked < (7 * 60);
+                $isPulangCepat = $minutesWorked < (8 * 60);
             } else {
                 $isPulangCepat = false;
             }

@@ -385,6 +385,10 @@
                                 </h3>
                                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mb-3">Pastikan wajah Anda dan area counter terlihat jelas.</p>
                                 <img :src="manualFotoData" alt="Foto absen manual" class="w-full rounded-2xl border-2 border-emerald-400 dark:border-emerald-600 max-h-72 object-contain bg-slate-950">
+                                <div x-show="manualTipe === 'out' && isRamayana && isEarlyLeave" x-cloak
+                                     class="mt-3 rounded-xl border border-amber-300 dark:border-amber-700/60 bg-amber-50 dark:bg-amber-950/40 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                                    ⚠️ Absenmu belum 8 jam kerja. Jika dilanjutkan, akan tercatat pulang cepat.
+                                </div>
                             </div>
                             <div class="px-5 pb-3 flex gap-3">
                                 <button type="button" @click="manualFotoData = ''; manualModalTerbuka = false; $refs.absenManualCameraInput.click()"
@@ -735,7 +739,7 @@
                 hasCheckedIn: {{ ($todayAttendance && $todayAttendance->check_in) ? 'true' : 'false' }},
                 hasCheckedOut: {{ ($todayAttendance && $todayAttendance->check_out) ? 'true' : 'false' }},
                 checkInTime: '{{ $todayAttendance ? $todayAttendance->check_in : '' }}',
-                requiredHours: {{ Auth::user()->role->slug === 'karyawan_ramayana' ? 7 : 8 }},
+                requiredHours: {{ Auth::user()->role->slug === 'karyawan_ramayana' ? 8 : 8 }},
 
                 {{-- ── Mode "Pulang Saja" (khusus Karyawan Ramayana) ─────────────────
                      Kalau karyawan belum absen masuk dan jam sudah >= 16:00, maka yang
@@ -953,79 +957,136 @@
                     this.manualTipe = null;
                 },
 
+                belumMemenuhiJamKerja() {
+                    if (this.checkInTime && !this.hasCheckedOut) {
+                        const [h, m, s] = this.checkInTime.split(':');
+                        const checkInDate = new Date();
+                        checkInDate.setHours(h, m, s || 0, 0);
+                        const requiredMs = this.requiredHours * 60 * 60 * 1000;
+                        return (new Date() - checkInDate) < requiredMs;
+                    }
+                    return this.isEarlyLeave;
+                },
+
+                konfirmasiCheckoutJikaBelumPenuh(onConfirm) {
+                    if (!this.belumMemenuhiJamKerja()) {
+                        onConfirm();
+                        return;
+                    }
+
+                    const isDark = document.documentElement.classList.contains('dark');
+                    const swalOptions = this.isRamayana
+                        ? {
+                            title: 'Belum 8 Jam Kerja',
+                            text: 'Absenmu belum 8 jam kerja, apakah anda yakin untuk melakukan absen?',
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonColor: '#ef4444',
+                            cancelButtonColor: '#94a3b8',
+                            confirmButtonText: 'Ya, Yakin Absen',
+                            cancelButtonText: 'Batal',
+                            background: isDark ? '#1e293b' : '#ffffff',
+                            color: isDark ? '#f1f5f9' : '#1e293b'
+                        }
+                        : {
+                            title: 'Pulang Cepat?',
+                            text: `Anda belum bekerja ${this.requiredHours} jam hari ini. Jika absen pulang sekarang, Anda akan tercatat "Pulang Cepat". Lanjutkan?`,
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonColor: '#ef4444',
+                            cancelButtonColor: '#94a3b8',
+                            confirmButtonText: 'Ya, Pulang Cepat',
+                            cancelButtonText: 'Batal',
+                            background: isDark ? '#1e293b' : '#ffffff',
+                            color: isDark ? '#f1f5f9' : '#1e293b'
+                        };
+
+                    Swal.fire(swalOptions).then((result) => {
+                        if (result.isConfirmed) onConfirm();
+                    });
+                },
+
                 kirimAbsenManual() {
                     if (!this.manualFotoData || !this.manualTipe || this.isSubmitting) return;
 
                     const tipe = this.manualTipe;
-                    this.isSubmitting = true;
-                    this.manualModalTerbuka = false;
+                    const proceedManual = () => {
+                        this.isSubmitting = true;
+                        this.manualModalTerbuka = false;
 
-                    // Ubah data URL foto jadi FILE ASLI (multipart), bukan teks base64
-                    // raksasa — supaya tidak berisiko diblokir firewall keamanan hosting.
-                    const bagian = this.manualFotoData.split(',');
-                    const mime = (bagian[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
-                    const biner = atob(bagian[1]);
-                    const bytes = new Uint8Array(biner.length);
-                    for (let i = 0; i < biner.length; i++) bytes[i] = biner.charCodeAt(i);
-                    const file = new File([bytes], 'absen-manual.jpg', { type: mime });
+                        // Ubah data URL foto jadi FILE ASLI (multipart), bukan teks base64
+                        // raksasa — supaya tidak berisiko diblokir firewall keamanan hosting.
+                        const bagian = this.manualFotoData.split(',');
+                        const mime = (bagian[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+                        const biner = atob(bagian[1]);
+                        const bytes = new Uint8Array(biner.length);
+                        for (let i = 0; i < biner.length; i++) bytes[i] = biner.charCodeAt(i);
+                        const file = new File([bytes], 'absen-manual.jpg', { type: mime });
 
-                    const fd = new FormData();
-                    fd.append('method', 'manual');
-                    fd.append('photo', file);
-                    if (this.userLat !== null) fd.append('lat', this.userLat);
-                    if (this.userLong !== null) fd.append('long', this.userLong);
+                        const fd = new FormData();
+                        fd.append('method', 'manual');
+                        fd.append('photo', file);
+                        if (this.userLat !== null) fd.append('lat', this.userLat);
+                        if (this.userLong !== null) fd.append('long', this.userLong);
 
-                    const url = tipe === 'in'
-                        ? "{{ route(Auth::user()->role->slug . '.attendance.store') }}"
-                        : "{{ route(Auth::user()->role->slug . '.attendance.checkout') }}";
+                        const url = tipe === 'in'
+                            ? "{{ route(Auth::user()->role->slug . '.attendance.store') }}"
+                            : "{{ route(Auth::user()->role->slug . '.attendance.checkout') }}";
 
-                    fetch(url, {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                            'Accept': 'application/json'
-                        },
-                        body: fd
-                    })
-                        .then(async response => {
-                            if (!response.ok) {
-                                const text = await response.text();
-                                throw new Error('HTTP ' + response.status + ' - ' + (text.substring(0, 100).replace(/(<([^>]+)>)/gi, "")));
-                            }
-                            return response.json();
+                        fetch(url, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                                'Accept': 'application/json'
+                            },
+                            body: fd
                         })
-                        .then(data => {
-                            if (data.success) {
-                                Swal.fire({
-                                    title: 'Berhasil! ✨',
-                                    text: data.message,
-                                    icon: 'success',
-                                    background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
-                                    color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
-                                    confirmButtonColor: '#2563eb',
-                                    customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
-                                }).then(() => window.location.reload());
-                            } else {
-                                Swal.fire({
-                                    title: 'Gagal',
-                                    text: data.message || 'Gagal, coba lagi.',
-                                    icon: 'error',
-                                    background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
-                                    color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
-                                    confirmButtonColor: '#2563eb',
-                                    customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
-                                });
-                            }
-                        })
-                        .catch(err => {
-                            console.error("Submit error:", err);
-                            Swal.fire('Error Detail', 'Gagal: ' + err.message, 'error');
-                        })
-                        .finally(() => {
-                            this.isSubmitting = false;
-                            this.manualFotoData = '';
-                            this.manualTipe = null;
-                        });
+                            .then(async response => {
+                                if (!response.ok) {
+                                    const text = await response.text();
+                                    throw new Error('HTTP ' + response.status + ' - ' + (text.substring(0, 100).replace(/(<([^>]+)>)/gi, "")));
+                                }
+                                return response.json();
+                            })
+                            .then(data => {
+                                if (data.success) {
+                                    Swal.fire({
+                                        title: 'Berhasil! ✨',
+                                        text: data.message,
+                                        icon: 'success',
+                                        background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
+                                        color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
+                                        confirmButtonColor: '#2563eb',
+                                        customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
+                                    }).then(() => window.location.reload());
+                                } else {
+                                    Swal.fire({
+                                        title: 'Gagal',
+                                        text: data.message || 'Gagal, coba lagi.',
+                                        icon: 'error',
+                                        background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
+                                        color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
+                                        confirmButtonColor: '#2563eb',
+                                        customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
+                                    });
+                                }
+                            })
+                            .catch(err => {
+                                console.error("Submit error:", err);
+                                Swal.fire('Error Detail', 'Gagal: ' + err.message, 'error');
+                            })
+                            .finally(() => {
+                                this.isSubmitting = false;
+                                this.manualFotoData = '';
+                                this.manualTipe = null;
+                            });
+                    };
+
+                    if (tipe === 'out' && this.isRamayana) {
+                        this.konfirmasiCheckoutJikaBelumPenuh(proceedManual);
+                    } else {
+                        proceedManual();
+                    }
                 },
 
                 init() {
@@ -1241,21 +1302,8 @@
                             });
                     };
 
-                    if (type === 'out' && this.isEarlyLeave) {
-                        Swal.fire({
-                            title: 'Pulang Cepat?',
-                            text: `Anda belum bekerja ${this.requiredHours} jam hari ini. Jika absen pulang sekarang, Anda akan tercatat "Pulang Cepat". Lanjutkan?`,
-                            icon: 'warning',
-                            showCancelButton: true,
-                            confirmButtonColor: '#ef4444',
-                            cancelButtonColor: '#94a3b8',
-                            confirmButtonText: 'Ya, Pulang Cepat',
-                            cancelButtonText: 'Batal',
-                            background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
-                            color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b'
-                        }).then((result) => {
-                            if (result.isConfirmed) proceed();
-                        });
+                    if (type === 'out') {
+                        this.konfirmasiCheckoutJikaBelumPenuh(proceed);
                     } else {
                         proceed();
                     }
