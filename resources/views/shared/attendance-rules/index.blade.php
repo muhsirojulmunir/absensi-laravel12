@@ -25,7 +25,7 @@
     {{-- Header --}}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="flex items-center gap-3.5">
-            <div class="w-11 h-11 bg-gradient-to-br from-fuchsia-600 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-fuchsia-500/20 flex-shrink-0">
+            <div class="w-11 h-11 bg-blue-600 rounded-2xl flex items-center justify-center shadow-sm flex-shrink-0">
                 <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
@@ -68,12 +68,12 @@
             </div>
             <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Aktif</span>
         </div>
-        <div class="bg-white dark:bg-slate-900/90 border border-fuchsia-200/70 dark:border-fuchsia-900/40 rounded-2xl p-4 shadow-xs flex items-center justify-between">
+        <div class="bg-white dark:bg-slate-900/90 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl p-4 shadow-xs flex items-center justify-between">
             <div>
-                <p class="text-[10px] font-bold text-fuchsia-600 dark:text-fuchsia-400 uppercase tracking-wider">Wajib Jam Kerja Penuh</p>
-                <p class="text-2xl font-extrabold text-fuchsia-600 dark:text-fuchsia-400 mt-0.5" x-text="enforcedCount"></p>
+                <p class="text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wider">Wajib Jam Kerja Penuh</p>
+                <p class="text-2xl font-extrabold text-blue-600 dark:text-blue-400 mt-0.5" x-text="enforcedCount"></p>
             </div>
-            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border border-fuchsia-500/20">Ketat</span>
+            <span class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">Ketat</span>
         </div>
         <div class="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs flex items-center justify-between">
             <div>
@@ -129,7 +129,7 @@
                            class="w-16 text-xs font-bold text-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg py-1 px-1.5 text-slate-800 dark:text-white">
                 </div>
                 <button type="button" @click="applyToSelected(true)"
-                        class="px-3 py-1.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-700 text-white text-xs font-bold transition-all cursor-pointer">
+                        class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all cursor-pointer">
                     Terapkan Wajib
                 </button>
                 <button type="button" @click="applyToSelected(false)"
@@ -162,7 +162,7 @@
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
                     @forelse($employees as $emp)
                         <tr x-show="matchesFilter({{ $emp->id }})"
-                            :class="rules[{{ $emp->id }}].enforce ? 'bg-fuchsia-50/30 dark:bg-fuchsia-950/15' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'"
+                            :class="rules[{{ $emp->id }}].enforce ? 'bg-blue-50/40 dark:bg-blue-950/20' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'"
                             class="transition-colors">
 
                             {{-- Checkbox --}}
@@ -174,7 +174,7 @@
                             {{-- Nama & Counter --}}
                             <td class="py-3.5 px-4">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500 to-pink-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
+                                    <div class="w-9 h-9 rounded-xl bg-slate-200 dark:bg-slate-800 border border-slate-300/60 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-200 font-bold text-xs flex-shrink-0">
                                         {{ strtoupper(substr($emp->name, 0, 1)) }}
                                     </div>
                                     <div class="min-w-0">
@@ -192,14 +192,14 @@
                                 <label class="inline-flex items-center gap-3 cursor-pointer select-none">
                                     <button type="button" role="switch" :aria-checked="rules[{{ $emp->id }}].enforce"
                                             @click="toggleEnforce({{ $emp->id }})"
-                                            :class="rules[{{ $emp->id }}].enforce ? 'bg-fuchsia-600' : 'bg-slate-300 dark:bg-slate-700'"
+                                            :class="rules[{{ $emp->id }}].enforce ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'"
                                             class="relative inline-flex h-6 w-11 flex-shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none cursor-pointer">
                                         <span :class="rules[{{ $emp->id }}].enforce ? 'translate-x-5' : 'translate-x-0'"
                                               class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition duration-200"></span>
                                     </button>
                                     <div>
                                         <span class="text-xs font-bold block"
-                                              :class="rules[{{ $emp->id }}].enforce ? 'text-fuchsia-600 dark:text-fuchsia-400' : 'text-slate-600 dark:text-slate-400'"
+                                              :class="rules[{{ $emp->id }}].enforce ? 'text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-400'"
                                               x-text="rules[{{ $emp->id }}].enforce ? 'Wajib Penuh (Kolom Terkunci)' : 'Normal (Konfirmasi Saja)'"></span>
                                         <span class="text-[10px] text-slate-400 dark:text-slate-500 block"
                                               x-text="rules[{{ $emp->id }}].enforce ? 'Absen keluar disembunyikan sebelum jam terpenuhi' : 'Tombol absen keluar selalu tampil'"></span>
