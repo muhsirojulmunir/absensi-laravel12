@@ -325,28 +325,70 @@
         </div>
     </div>
 
-    <!-- Modal Kamera Berkelanjutan (tetap di kamera setelah foto, tidak keluar-masuk) -->
-    <div x-show="cameraOpen" x-cloak class="fixed inset-0 z-50 bg-black flex flex-col justify-between">
-        <div class="flex items-center justify-between px-4 py-3 bg-black/70 text-white z-10">
+    <!-- Modal Kamera Berkelanjutan (tetap di kamera, preview 2 detik, & bisa ambil ulang per halaman) -->
+    <div x-show="cameraOpen" x-cloak class="fixed inset-0 h-[100dvh] z-50 bg-black flex flex-col justify-between">
+        <!-- Top Bar -->
+        <div class="flex items-center justify-between px-4 py-3 bg-black/80 text-white z-10 shrink-0">
             <div class="text-xs sm:text-sm font-bold">
-                Foto Kertas F4 &bull; <span class="text-emerald-400" x-text="pages.length + ' halaman'"></span>
+                Kamera F4 &bull; <span class="text-emerald-400" x-text="pages.length + ' hal'"></span>
             </div>
-            <span x-show="cameraFlashMsg" x-transition class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold" x-text="cameraFlashMsg"></span>
+            <div x-show="retakeIndex !== null" class="px-2.5 py-1 rounded-full bg-amber-500 text-black text-xs font-black">
+                Mode Ulang Hal <span x-text="retakeIndex + 1"></span>
+            </div>
             <button type="button" @click="closeContinuousCamera()" class="px-4 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
                 Selesai (<span x-text="pages.length"></span>)
             </button>
         </div>
 
+        <!-- Viewfinder + 2-second Shot Preview Overlay -->
         <div class="relative flex-1 overflow-hidden flex items-center justify-center bg-black">
             <video x-ref="cameraVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+
+            <!-- Preview Hasil Jepretan (tampil 2 detik lalu otomatis kembali ke kamera) -->
+            <div x-show="lastCapturedPreview" x-transition.opacity.duration.150ms
+                 class="absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-4 z-20">
+                <img :src="lastCapturedPreview" class="max-h-full max-w-full object-contain rounded-xl border-2 border-emerald-500 shadow-2xl">
+                <div class="mt-3 flex items-center gap-3">
+                    <span class="px-3 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold">
+                        Hal <span x-text="lastCapturedPageNum"></span> Tersimpan
+                    </span>
+                    <button type="button" @click="retakeLastShot()"
+                        class="px-3 py-1 rounded-full bg-amber-500 hover:bg-amber-600 text-black text-xs font-black">
+                        Foto Ulang
+                    </button>
+                </div>
+            </div>
         </div>
 
-        <div class="px-4 py-5 bg-black/80 flex items-center justify-center gap-6 z-10">
-            <button type="button" @click="captureCameraFrame()"
-                class="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-sm font-black shadow-xl ring-4 ring-white/30 transition-all">
-                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                Ambil Foto (Hal <span x-text="pages.length + 1"></span>)
-            </button>
+        <!-- Bottom Control Dock (Thumbnails + Shutter terangkat nyaman di jempol) -->
+        <div class="px-4 pt-3 pb-8 bg-black/90 border-t border-white/10 space-y-3 z-10 shrink-0">
+            <!-- Strip Thumbnail untuk pilih ulang halaman mana saja (misal Hal 2 atau Hal 4) -->
+            <div x-show="pages.length > 0" class="flex items-center gap-2 overflow-x-auto pb-1">
+                <template x-for="(p, idx) in pages" :key="'cam-' + p.uid">
+                    <button type="button" @click="retakeIndex = (retakeIndex === idx ? null : idx)"
+                        class="relative shrink-0 w-12 h-14 rounded-lg overflow-hidden border-2 transition-all"
+                        :class="retakeIndex === idx ? 'border-amber-400 ring-2 ring-amber-400/50 scale-105' : 'border-white/30 opacity-80'">
+                        <img :src="p.previewUrl" class="w-full h-full object-cover">
+                        <span class="absolute bottom-0 inset-x-0 bg-black/75 text-white text-[9px] font-bold text-center py-0.5"
+                              x-text="'H' + (idx + 1)"></span>
+                    </button>
+                </template>
+                <span class="text-[10px] text-white/60 shrink-0 pl-1">Tap foto untuk ulang</span>
+            </div>
+
+            <!-- Shutter Button Row -->
+            <div class="flex items-center justify-center gap-3">
+                <button x-show="retakeIndex !== null" type="button" @click="retakeIndex = null"
+                    class="px-4 py-3 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
+                    Batal Ulang
+                </button>
+                <button type="button" @click="captureCameraFrame()"
+                    :class="retakeIndex !== null ? 'bg-amber-500 hover:bg-amber-600 text-black' : 'bg-emerald-500 hover:bg-emerald-600 text-white'"
+                    class="inline-flex items-center justify-center px-7 py-3.5 rounded-full active:scale-95 text-sm font-black shadow-xl ring-4 ring-white/30 transition-all">
+                    <svg class="w-5 h-5 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    <span x-text="retakeIndex !== null ? ('Ambil Ulang Hal ' + (retakeIndex + 1)) : ('Ambil Foto (Hal ' + (pages.length + 1) + ')')"></span>
+                </button>
+            </div>
         </div>
     </div>
 
@@ -389,6 +431,10 @@ function f4Scanner(config) {
         cameraOpen: false,
         cameraStream: null,
         cameraFlashMsg: '',
+        retakeIndex: null,
+        lastCapturedPreview: null,
+        lastCapturedPageNum: null,
+        previewTimer: null,
 
         init() {
             if (this.locationId) {
@@ -453,7 +499,7 @@ function f4Scanner(config) {
             canvas.height = h;
             canvas.getContext('2d').drawImage(video, 0, 0, w, h);
             const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
-            this.pages.push({
+            const pageObj = {
                 uid: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
                 previewUrl: dataUrl,
                 base64: dataUrl.split(',')[1],
@@ -462,11 +508,36 @@ function f4Scanner(config) {
                 rowCount: 0,
                 meta: null,
                 errorMessage: ''
-            });
-            this.cameraFlashMsg = 'Hal ' + this.pages.length + ' ditambahkan!';
-            setTimeout(() => { this.cameraFlashMsg = ''; }, 1400);
+            };
+
+            let targetNum;
+            if (this.retakeIndex !== null && this.pages[this.retakeIndex]) {
+                this.pages.splice(this.retakeIndex, 1, pageObj);
+                targetNum = this.retakeIndex + 1;
+                this.retakeIndex = null;
+            } else {
+                this.pages.push(pageObj);
+                targetNum = this.pages.length;
+            }
+
+            this.lastCapturedPreview = dataUrl;
+            this.lastCapturedPageNum = targetNum;
+            if (this.previewTimer) clearTimeout(this.previewTimer);
+            this.previewTimer = setTimeout(() => {
+                this.lastCapturedPreview = null;
+            }, 2000);
+        },
+        retakeLastShot() {
+            if (this.previewTimer) clearTimeout(this.previewTimer);
+            this.lastCapturedPreview = null;
+            if (this.lastCapturedPageNum && this.pages[this.lastCapturedPageNum - 1]) {
+                this.retakeIndex = this.lastCapturedPageNum - 1;
+            }
         },
         closeContinuousCamera() {
+            if (this.previewTimer) clearTimeout(this.previewTimer);
+            this.lastCapturedPreview = null;
+            this.retakeIndex = null;
             if (this.cameraStream) {
                 this.cameraStream.getTracks().forEach(t => t.stop());
                 this.cameraStream = null;
