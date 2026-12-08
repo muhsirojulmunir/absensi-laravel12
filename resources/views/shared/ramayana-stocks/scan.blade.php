@@ -325,8 +325,8 @@
         </div>
     </div>
 
-    <!-- Modal Kamera Berkelanjutan (tetap di kamera, preview 2 detik, & bisa ambil ulang per halaman) -->
-    <div x-show="cameraOpen" x-cloak class="fixed inset-0 h-[100dvh] z-50 bg-black flex flex-col justify-between">
+    <!-- Modal Kamera Berkelanjutan (z-[9999] menutup penuh layar termasuk bottom navbar HP) -->
+    <div x-show="cameraOpen" x-cloak class="fixed inset-0 h-[100dvh] z-[9999] bg-black flex flex-col justify-between">
         <!-- Top Bar -->
         <div class="flex items-center justify-between px-4 py-3 bg-black/80 text-white z-10 shrink-0">
             <div class="text-xs sm:text-sm font-bold">
@@ -360,8 +360,8 @@
             </div>
         </div>
 
-        <!-- Bottom Control Dock (Thumbnails + Shutter terangkat nyaman di jempol) -->
-        <div class="px-4 pt-3 pb-8 bg-black/90 border-t border-white/10 space-y-3 z-10 shrink-0">
+        <!-- Bottom Control Dock (Thumbnails + Shutter nyaman di jempol) -->
+        <div class="px-4 pt-3 pb-10 bg-black/90 border-t border-white/10 space-y-3 z-10 shrink-0">
             <!-- Strip Thumbnail untuk pilih ulang halaman mana saja (misal Hal 2 atau Hal 4) -->
             <div x-show="pages.length > 0" class="flex items-center gap-2 overflow-x-auto pb-1">
                 <template x-for="(p, idx) in pages" :key="'cam-' + p.uid">
@@ -476,6 +476,9 @@ function f4Scanner(config) {
                     audio: false
                 });
                 this.cameraOpen = true;
+                document.body.style.overflow = 'hidden';
+                document.querySelectorAll('nav.fixed').forEach(el => el.dataset.prevDisplay = el.style.display, );
+                document.querySelectorAll('nav.fixed').forEach(el => el.style.display = 'none');
                 this.$nextTick(() => {
                     if (this.$refs.cameraVideo) {
                         this.$refs.cameraVideo.srcObject = this.cameraStream;
@@ -543,6 +546,10 @@ function f4Scanner(config) {
                 this.cameraStream = null;
             }
             this.cameraOpen = false;
+            document.body.style.overflow = '';
+            document.querySelectorAll('nav.fixed').forEach(el => {
+                el.style.display = el.dataset.prevDisplay || '';
+            });
         },
         async handleFiles(event) {
             const files = Array.from(event.target.files || []);
