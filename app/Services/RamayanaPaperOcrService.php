@@ -116,6 +116,11 @@ PROMPT;
             $body = $response->json();
             $errMsg = $body['error']['message'] ?? ('HTTP ' . $response->status());
             Log::warning('Gemini OCR F4 gagal', ['status' => $response->status(), 'error' => $errMsg]);
+
+            if (stripos($errMsg, 'leaked') !== false || stripos($errMsg, 'API key') !== false) {
+                throw new \RuntimeException("API Key Gemini di server ditolak/terdeteksi bocor. Silakan buat API Key baru di Google AI Studio lalu perbarui GEMINI_API_KEY di file .env server. (Detail: {$errMsg})");
+            }
+
             throw new \RuntimeException("Gagal membaca kertas halaman {$pageNumber} via AI: {$errMsg}");
         }
 

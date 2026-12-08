@@ -107,11 +107,12 @@
                 </p>
             </div>
             <div class="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2.5 w-full lg:w-auto shrink-0">
-                <label class="cursor-pointer inline-flex items-center justify-center h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm whitespace-nowrap transition-colors">
+                <button type="button" @click="openContinuousCamera()"
+                    class="inline-flex items-center justify-center h-11 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm whitespace-nowrap transition-colors">
                     <svg class="w-4 h-4 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                     <span>Kamera</span>
-                    <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleFiles($event)">
-                </label>
+                </button>
+                <input x-ref="nativeCameraInput" type="file" accept="image/*" capture="environment" class="hidden" @change="handleFiles($event)">
                 <label class="cursor-pointer inline-flex items-center justify-center h-11 px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-slate-700 whitespace-nowrap transition-colors">
                     <svg class="w-4 h-4 mr-2 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
                     <span>+ Pilih File</span>
@@ -324,6 +325,31 @@
         </div>
     </div>
 
+    <!-- Modal Kamera Berkelanjutan (tetap di kamera setelah foto, tidak keluar-masuk) -->
+    <div x-show="cameraOpen" x-cloak class="fixed inset-0 z-50 bg-black flex flex-col justify-between">
+        <div class="flex items-center justify-between px-4 py-3 bg-black/70 text-white z-10">
+            <div class="text-xs sm:text-sm font-bold">
+                Foto Kertas F4 &bull; <span class="text-emerald-400" x-text="pages.length + ' halaman'"></span>
+            </div>
+            <span x-show="cameraFlashMsg" x-transition class="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-xs font-bold" x-text="cameraFlashMsg"></span>
+            <button type="button" @click="closeContinuousCamera()" class="px-4 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-bold">
+                Selesai (<span x-text="pages.length"></span>)
+            </button>
+        </div>
+
+        <div class="relative flex-1 overflow-hidden flex items-center justify-center bg-black">
+            <video x-ref="cameraVideo" autoplay playsinline muted class="w-full h-full object-contain"></video>
+        </div>
+
+        <div class="px-4 py-5 bg-black/80 flex items-center justify-center gap-6 z-10">
+            <button type="button" @click="captureCameraFrame()"
+                class="inline-flex items-center justify-center px-6 py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white text-sm font-black shadow-xl ring-4 ring-white/30 transition-all">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                Ambil Foto (Hal <span x-text="pages.length + 1"></span>)
+            </button>
+        </div>
+    </div>
+
     <!-- Sticky Commit Bar (terangkat di atas bottom navbar HP) -->
     <div x-show="rows.length > 0" x-cloak class="fixed bottom-[4.5rem] lg:bottom-4 left-3 right-3 lg:left-72 z-40">
         <div class="max-w-5xl mx-auto bg-slate-900 dark:bg-slate-800 text-white rounded-2xl p-3.5 sm:px-5 shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -360,6 +386,9 @@ function f4Scanner(config) {
         isProcessing: false,
         processingLabel: '',
         isSaving: false,
+        cameraOpen: false,
+        cameraStream: null,
+        cameraFlashMsg: '',
 
         init() {
             if (this.locationId) {
@@ -389,6 +418,60 @@ function f4Scanner(config) {
         },
         get warningCount() {
             return this.rows.filter(r => r.needs_check).length;
+        },
+        async openContinuousCamera() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                this.$refs.nativeCameraInput.click();
+                return;
+            }
+            try {
+                this.cameraStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+                    audio: false
+                });
+                this.cameraOpen = true;
+                this.$nextTick(() => {
+                    if (this.$refs.cameraVideo) {
+                        this.$refs.cameraVideo.srcObject = this.cameraStream;
+                    }
+                });
+            } catch (e) {
+                this.$refs.nativeCameraInput.click();
+            }
+        },
+        captureCameraFrame() {
+            const video = this.$refs.cameraVideo;
+            if (!video || !video.videoWidth) return;
+            const maxWidth = 1600;
+            let w = video.videoWidth, h = video.videoHeight;
+            if (w > maxWidth) {
+                h = Math.round(h * (maxWidth / w));
+                w = maxWidth;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+            this.pages.push({
+                uid: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                previewUrl: dataUrl,
+                base64: dataUrl.split(',')[1],
+                mimeType: 'image/jpeg',
+                status: 'pending',
+                rowCount: 0,
+                meta: null,
+                errorMessage: ''
+            });
+            this.cameraFlashMsg = 'Hal ' + this.pages.length + ' ditambahkan!';
+            setTimeout(() => { this.cameraFlashMsg = ''; }, 1400);
+        },
+        closeContinuousCamera() {
+            if (this.cameraStream) {
+                this.cameraStream.getTracks().forEach(t => t.stop());
+                this.cameraStream = null;
+            }
+            this.cameraOpen = false;
         },
         async handleFiles(event) {
             const files = Array.from(event.target.files || []);
