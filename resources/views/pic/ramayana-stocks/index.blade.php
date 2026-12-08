@@ -28,7 +28,11 @@
             <h2 class="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Manajemen Stok Ramayana</h2>
             <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Pantau dan Kelola Stok Real-time Counter</p>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <a href="{{ route('pic_ramayana.ramayana-stocks.scan') }}" class="inline-flex items-center justify-center px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-indigo-500/30">
+                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                Scan Kertas F4
+            </a>
             <button @click="showImportModal = true" class="inline-flex items-center justify-center px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-sm font-bold rounded-xl transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50 transform hover:-translate-y-0.5">
                 <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                 Import Excel
@@ -87,7 +91,19 @@
                                         </div>
                                         <p x-show="!locSelectedId" class="-mt-3 mb-4 text-xs text-amber-600 dark:text-amber-400">Silakan pilih counter dari daftar sebelum upload.</p>
 
-                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">2. Mode Import / Jenis Transaksi</label>
+                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">2. Area Stok Tujuan</label>
+                                        <div class="grid grid-cols-2 gap-2 mb-4">
+                                            <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-indigo-500">
+                                                <input type="radio" name="import_stock_area" value="display" checked class="text-indigo-600 focus:ring-indigo-500">
+                                                <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Display / Counter</span>
+                                            </label>
+                                            <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-amber-500">
+                                                <input type="radio" name="import_stock_area" value="gudang" class="text-amber-600 focus:ring-amber-500">
+                                                <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Gudang</span>
+                                            </label>
+                                        </div>
+
+                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">3. Mode Import / Jenis Transaksi</label>
                                         <div class="space-y-2 mb-4">
                                             <label class="flex items-start p-3 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-emerald-500 transition-colors">
                                                 <input type="radio" name="import_mode" value="add" checked class="mt-1 text-emerald-600 focus:ring-emerald-500">
@@ -105,7 +121,7 @@
                                             </label>
                                         </div>
 
-                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">3. Upload File Excel (.xlsx)</label>
+                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">4. Upload File Excel (.xlsx)</label>
                                         <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Upload langsung file export dari aplikasi internal (JAYA MANDIRI). Pastikan sudah di-Save As ke format <strong>.xlsx</strong>.</p>
                                         <div class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                                             <input type="file" name="file" id="file" accept=".xlsx, .xls, .ods, .csv" required class="block w-full text-sm text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-900/30 dark:file:text-blue-400 cursor-pointer">
@@ -144,6 +160,12 @@
     </div>
     @endif
 
+    @include('shared.ramayana-stocks.partials.reconciliation-panel', [
+        'pendingReconciliations' => $pendingReconciliations ?? collect(),
+        'routePrefix' => 'pic_ramayana.ramayana-stocks',
+        'showLocation' => true
+    ])
+
     <!-- Filter: Search + Tanggal -->
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-6 shadow-sm mb-6" x-data="{ search: '' }">
         <div class="flex flex-col sm:flex-row items-end gap-3 mb-4">
@@ -174,23 +196,39 @@
         </div>
 
     <!-- Stats -->
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
-        <div class="rounded-2xl p-6 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #2563eb, #4f46e5);">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #2563eb, #4f46e5);">
             <div>
                 <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-blue-100">Total Counter</p>
-                <p class="text-3xl font-black drop-shadow-md">{{ count($counterStats) }} <span class="text-lg opacity-80 font-medium">Counter</span></p>
+                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ count($counterStats) }} <span class="text-sm opacity-80 font-medium">Counter</span></p>
             </div>
-            <div class="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
+            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
             </div>
         </div>
-        
-        <div class="rounded-2xl p-6 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #c026d3, #7e22ce); box-shadow: 0 10px 15px -3px rgba(126, 34, 206, 0.3);">
+
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
             <div>
-                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-fuchsia-100">Total Keseluruhan Stok</p>
-                <p class="text-3xl font-black drop-shadow-md">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-lg opacity-80 font-medium">ITEMS</span></p>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-sky-100">Stok Display</p>
+                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">PSG</span></p>
             </div>
-            <div class="w-12 h-12 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
+            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner font-black text-sm">D</div>
+        </div>
+
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #d97706, #b45309);">
+            <div>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-amber-100">Stok Gudang</p>
+                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">PSG</span></p>
+            </div>
+            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner font-black text-sm">G</div>
+        </div>
+        
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #c026d3, #7e22ce); box-shadow: 0 10px 15px -3px rgba(126, 34, 206, 0.3);">
+            <div>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-fuchsia-100">Total Keseluruhan</p>
+                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">ITEMS</span></p>
+            </div>
+            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
                 <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
             </div>
         </div>
@@ -206,6 +244,8 @@
                         <th class="p-4">Nama SPG</th>
                         <th class="p-4">Counter</th>
                         <th class="p-4 text-center">Jumlah SKU</th>
+                        <th class="p-4 text-center">Display</th>
+                        <th class="p-4 text-center">Gudang</th>
                         <th class="p-4 text-center">Total Stok</th>
                         <th class="p-4 text-center">Terakhir Import Excel</th>
                         <th class="p-4 text-center">Aksi</th>
@@ -236,6 +276,21 @@
                         <td class="p-4 text-center">
                             <span class="inline-flex items-center justify-center min-w-[32px] px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold border border-slate-200 dark:border-slate-700">
                                 {{ $counter['total_sku'] }} SKU
+                            </span>
+                            @if(($counter['pending_count'] ?? 0) > 0)
+                                <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                                    {{ $counter['pending_count'] }} Selisih
+                                </span>
+                            @endif
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="inline-flex items-center justify-center min-w-[48px] px-2.5 py-1 rounded-lg text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">
+                                {{ number_format($counter['display_stock'] ?? 0, 0, ',', '.') }}
+                            </span>
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="inline-flex items-center justify-center min-w-[48px] px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                {{ number_format($counter['gudang_stock'] ?? 0, 0, ',', '.') }}
                             </span>
                         </td>
                         <td class="p-4 text-center">

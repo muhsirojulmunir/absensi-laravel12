@@ -11,12 +11,19 @@ class IncomingStock extends Model
 
     protected $fillable = [
         'user_id',
+        'location_id',
+        'stock_area',
         'date',
         'note',
         'total_items',
         'total_qty',
         'created_by',
     ];
+
+    public function location()
+    {
+        return $this->belongsTo(Location::class);
+    }
 
     protected $casts = [
         'date' => 'date',

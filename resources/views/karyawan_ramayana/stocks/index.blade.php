@@ -1,97 +1,224 @@
 @extends('layouts.master')
-@section('title', 'Stok Counter Anda')
+@section('title', 'Stok Counter Ramayana')
 @section('content')
-<div class="max-w-4xl mx-auto space-y-6" x-data="{ search: '' }">
+<div class="space-y-6" x-data="{
+    search: '',
+    areaFilter: 'all',
+    showTransferModal: false,
+    transferSku: '',
+    transferWarna: '',
+    transferSize: '',
+    transferSatuan: 'PSG',
+    transferQty: 1,
+    transferFrom: 'gudang',
+    transferTo: 'display',
+    openTransfer(sku, warna, size, satuan, maxGudang, maxDisplay) {
+        this.transferSku = sku;
+        this.transferWarna = warna || '';
+        this.transferSize = size || '';
+        this.transferSatuan = satuan || 'PSG';
+        this.transferFrom = maxGudang > 0 ? 'gudang' : 'display';
+        this.transferTo = this.transferFrom === 'gudang' ? 'display' : 'gudang';
+        this.transferQty = 1;
+        this.showTransferModal = true;
+    },
+    swapAreas() {
+        const tmp = this.transferFrom;
+        this.transferFrom = this.transferTo;
+        this.transferTo = tmp;
+    }
+}">
+    <!-- Header & Quick Actions -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <h2 class="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Stok Counter Anda</h2>
-            <p class="text-sm font-semibold text-fuchsia-600 dark:text-fuchsia-400 mt-1">Ramayana {{ $user->location->name ?? 'Counter' }}</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                Lokasi: <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ $user->location->name ?? 'Belum diatur' }}</span>
+            </p>
         </div>
-        <div class="px-4 py-2 bg-fuchsia-100 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-400 rounded-full text-sm font-bold border border-fuchsia-200 dark:border-fuchsia-800/50">
-            Total: {{ number_format($totalOverallStock, 0, ',', '.') }} ITEMS
+
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('karyawan_ramayana.stocks.scan') }}"
+               class="inline-flex items-center px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-lg shadow-indigo-500/25 transition-all">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                Scan Kertas F4
+            </a>
+            <a href="{{ route('karyawan_ramayana.sales.create') }}"
+               class="inline-flex items-center px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm transition-all">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                Input Penjualan
+            </a>
         </div>
     </div>
 
     @if(session('success'))
-    <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 5000)" x-show="show" x-transition.duration.500ms
-        class="p-4 bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-400 rounded-xl border border-green-200 dark:border-green-800 flex items-start shadow-sm">
-        <svg class="w-5 h-5 mr-3 mt-0.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-        <p class="text-sm font-medium">{{ session('success') }}</p>
-    </div>
+        <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800 text-sm font-medium">
+            {{ session('success') }}
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 text-sm font-medium">
+            {{ session('error') }}
+        </div>
     @endif
 
-    <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-5">
-        
-        <!-- Search Bar -->
-        <div class="relative">
-            <span class="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
-                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
-            </span>
-            <input type="text" x-model="search" placeholder="Cari produk atau kode barang..." style="padding-left: 2.75rem;"
-                class="w-full bg-slate-50 dark:bg-slate-800 border-0 text-slate-900 dark:text-white rounded-2xl focus:ring-2 focus:ring-blue-500 p-4 transition-colors font-medium">
-        </div>
+    <!-- Panel Penyesuaian Stok (Anti-Minus) -->
+    @include('shared.ramayana-stocks.partials.reconciliation-panel', [
+        'pendingReconciliations' => $pendingReconciliations,
+        'routePrefix' => 'karyawan_ramayana.stocks',
+        'showLocation' => false
+    ])
 
-        <!-- Legend -->
-        <div class="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-500 dark:text-slate-400 px-1">
-            <div class="flex items-center gap-1.5">
-                <span class="w-3 h-3 rounded-full" style="background-color: #22c55e;"></span> Stok Aman (> 5)
-            </div>
-            <div class="flex items-center gap-1.5">
-                <span class="w-3 h-3 rounded-full" style="background-color: #eab308;"></span> Stok Menipis (1 - 5)
-            </div>
-            <div class="flex items-center gap-1.5">
-                <span class="w-3 h-3 rounded-full" style="background-color: #ef4444;"></span> Stok Habis (0) / Minus
-            </div>
+    <!-- Summary Cards: Display vs Gudang vs Total -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/60 rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Stok Display / Rak</p>
+            <p class="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white mt-1">
+                {{ number_format($totalDisplayStock ?? 0, 0, ',', '.') }} <span class="text-xs font-semibold text-slate-400">PSG</span>
+            </p>
+            <p class="text-[11px] text-slate-400 mt-1">Otomatis berkurang saat input penjualan</p>
         </div>
+        <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Stok Gudang</p>
+            <p class="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white mt-1">
+                {{ number_format($totalGudangStock ?? 0, 0, ',', '.') }} <span class="text-xs font-semibold text-slate-400">PSG</span>
+            </p>
+            <p class="text-[11px] text-slate-400 mt-1">Cadangan toko (pindahkan ke Display saat pajang)</p>
+        </div>
+        <div class="bg-gradient-to-br from-slate-800 to-slate-900 dark:from-slate-800 dark:to-slate-950 text-white rounded-2xl p-5 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-300">Total Stok Counter</p>
+            <p class="text-2xl sm:text-3xl font-black mt-1">
+                {{ number_format($totalOverallStock ?? 0, 0, ',', '.') }} <span class="text-xs font-semibold text-slate-300">PSG</span>
+            </p>
+            <p class="text-[11px] text-slate-300/80 mt-1">Display + Gudang</p>
+        </div>
+    </div>
 
-        <!-- Stok Cards -->
-        <div class="space-y-4">
-            @forelse($groupedStocks as $stock)
-            <div class="stock-card bg-slate-50 dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 relative transition-transform hover:-translate-y-0.5" 
-                 x-show="'{{ strtolower($stock['sku'] . ' ' . ($stock['kode_barang'] ?? '')) }}'.includes(search.toLowerCase()) || search === ''">
-                
-                <div class="flex justify-between items-start mb-1">
-                    <div class="flex-1 min-w-0">
-                        <h3 class="text-base font-bold text-slate-900 dark:text-white leading-tight truncate">{{ $stock['sku'] }}</h3>
-                        @if(!empty($stock['kode_barang']))
-                        <p class="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">Kode: {{ $stock['kode_barang'] }}</p>
+    <!-- Search & Filter Area -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="flex-1 relative">
+            <input type="text" x-model="search" placeholder="Cari model sepatu, warna, atau kode barang..."
+                class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+            <button type="button" @click="areaFilter = 'all'"
+                :class="areaFilter === 'all' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Semua</button>
+            <button type="button" @click="areaFilter = 'display'"
+                :class="areaFilter === 'display' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Display</button>
+            <button type="button" @click="areaFilter = 'gudang'"
+                :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Gudang</button>
+        </div>
+    </div>
+
+    <!-- List Produk per Model + Warna -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        @forelse($groupedStocks as $item)
+            @php
+                $displayQty = (int) ($item['total_display'] ?? 0);
+                $gudangQty  = (int) ($item['total_gudang'] ?? 0);
+                $searchHaystack = strtolower(($item['sku'] ?? '') . ' ' . ($item['warna'] ?? '') . ' ' . ($item['kode_barang'] ?? ''));
+            @endphp
+            <div x-show="(search === '' || {{ Illuminate\Support\Js::from($searchHaystack) }}.includes(search.toLowerCase())) && (areaFilter === 'all' || (areaFilter === 'display' && {{ $displayQty }} > 0) || (areaFilter === 'gudang' && {{ $gudangQty }} > 0))"
+                 class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h3 class="text-base font-bold text-slate-800 dark:text-white">{{ $item['sku'] }}</h3>
+                            @if(!empty($item['warna']))
+                                <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
+                                    {{ $item['warna'] }}
+                                </span>
+                            @endif
+                        </div>
+                        @if(!empty($item['kode_barang']))
+                            <p class="text-[11px] font-mono text-slate-400 mt-0.5">{{ $item['kode_barang'] }}</p>
                         @endif
                     </div>
-                    <div class="flex-shrink-0 ml-3">
-                        <div class="px-3 py-1 bg-fuchsia-100 dark:bg-fuchsia-900/30 text-fuchsia-700 dark:text-fuchsia-400 rounded-full text-xs font-bold whitespace-nowrap border border-fuchsia-200 dark:border-fuchsia-800/50">
-                            {{ $stock['total_stock'] }} ITEMS
+                    <div class="text-right shrink-0 space-y-1">
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 text-xs font-bold">
+                            Display: {{ $displayQty }}
+                        </div>
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                            Gudang: {{ $gudangQty }}
                         </div>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap gap-1.5 mt-3">
-                    @foreach($stock['sizes'] as $size => $sizeData)
+                <!-- Ukuran -->
+                <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    @foreach($item['sizes'] as $size => $detail)
                         @php
-                            $sQty = is_array($sizeData) ? $sizeData['qty'] : $sizeData;
-                            $sSatuan = is_array($sizeData) ? ($sizeData['satuan'] ?? 'PSG') : 'PSG';
-                            if ($sQty <= 0) {
-                                $color = '#ef4444';
-                            } elseif ($sQty <= 5) {
-                                $color = '#eab308';
-                            } else {
-                                $color = '#22c55e';
-                            }
+                            $dQty = (int) ($detail['display_qty'] ?? 0);
+                            $gQty = (int) ($detail['gudang_qty'] ?? 0);
                         @endphp
-                        <span style="border: 1px solid {{ $color }}; color: {{ $color }}; background-color: {{ $color }}1A; padding: 0.2rem 0.5rem; border-radius: 0.375rem; font-size: 0.7rem; font-weight: 700; display: inline-flex; align-items: center;">
-                            @if(!empty($size)){{ $size }}@else -@endif: {{ $sQty }} {{ $sSatuan }}
-                        </span>
+                        <button type="button"
+                            x-show="areaFilter === 'all' || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0)"
+                            @click="openTransfer({{ Illuminate\Support\Js::from($item['sku']) }}, {{ Illuminate\Support\Js::from($item['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) $size) }}, {{ Illuminate\Support\Js::from($detail['satuan'] ?? 'PSG') }}, {{ $gQty }}, {{ $dQty }})"
+                            title="Klik untuk pindah Gudang ↔ Display"
+                            class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-indigo-400 text-left transition-colors">
+                            <div class="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                {{ $size !== '' ? 'Size ' . $size : 'All Size' }}
+                            </div>
+                            <div class="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                <span class="text-indigo-600 dark:text-indigo-400 font-bold">D:{{ $dQty }}</span>
+                                &bull;
+                                <span class="text-amber-600 dark:text-amber-400 font-bold">G:{{ $gQty }}</span>
+                            </div>
+                        </button>
                     @endforeach
                 </div>
             </div>
-            @empty
-            <div class="text-center py-10">
-                <div class="w-16 h-16 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-3">
-                    <svg class="w-8 h-8 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
-                </div>
-                <p class="text-slate-500 dark:text-slate-400 font-medium">Stok Anda masih kosong.</p>
-                <p class="text-sm text-slate-400 dark:text-slate-500 mt-1">Stok akan muncul setelah Super Admin mengimport data.</p>
+        @empty
+            <div class="col-span-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+                Belum ada stok di counter Anda. Gunakan tombol <strong>Scan Kertas F4</strong> untuk mengisi stok dari Laporan Stok Harian.
             </div>
-            @endforelse
+        @endforelse
+    </div>
+
+    <!-- Modal Transfer Gudang <-> Display -->
+    <div x-show="showTransferModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70">
+        <div @click.outside="showTransferModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Pindah Stok Display ↔ Gudang</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <strong x-text="transferSku"></strong>
+                <span x-show="transferWarna" x-text="'[' + transferWarna + ']'"></span>
+                <span x-show="transferSize" x-text="'Size ' + transferSize"></span>
+            </p>
+
+            <form action="{{ route('karyawan_ramayana.stocks.transfer') }}" method="POST" class="mt-4 space-y-3">
+                @csrf
+                <input type="hidden" name="sku" :value="transferSku">
+                <input type="hidden" name="warna" :value="transferWarna">
+                <input type="hidden" name="size" :value="transferSize">
+                <input type="hidden" name="satuan" :value="transferSatuan">
+                <input type="hidden" name="from_area" :value="transferFrom">
+                <input type="hidden" name="to_area" :value="transferTo">
+
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                    <div>
+                        Dari: <span class="uppercase text-indigo-600 dark:text-indigo-400" x-text="transferFrom"></span>
+                    </div>
+                    <button type="button" @click="swapAreas()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+                        ⇄ Tukar Arah
+                    </button>
+                    <div>
+                        Ke: <span class="uppercase text-emerald-600 dark:text-emerald-400" x-text="transferTo"></span>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Jumlah (<span x-text="transferSatuan"></span>)</label>
+                    <input type="number" name="qty" min="1" x-model="transferQty" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold">
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="showTransferModal = false" class="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-600 dark:text-slate-300">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Pindahkan</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

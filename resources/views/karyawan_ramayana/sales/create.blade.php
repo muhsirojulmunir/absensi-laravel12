@@ -91,21 +91,52 @@
                             </button>
 
                             <!-- Pilihan Produk (Dropdown) -->
-                            <div class="col-span-12 md:col-span-6 relative">
-                                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Pilih Produk <span class="text-red-500">*</span></label>
-                                <!-- Kita hanya pakai element select yang dikendalikan oleh TomSelect -->
-                                <select :name="`items[${index}][product_key]`" required class="w-full product-select">
-                                    <option value="">Ketik untuk mencari produk...</option>
-                                    @foreach($availableStocks as $stock)
-                                        @php
-                                            $key = $stock->sku . '|' . $stock->size . '|' . $stock->satuan;
-                                            $label = $stock->sku;
-                                            if ($stock->size) $label .= " (Size " . $stock->size . ")";
-                                            $label .= " — Sisa Stok: " . $stock->total_qty . " " . ($stock->satuan ?? 'PSG');
-                                        @endphp
-                                        <option value="{{ $key }}" data-qty="{{ $stock->total_qty }}" data-satuan="{{ $stock->satuan ?? 'PSG' }}">{{ $label }}</option>
-                                    @endforeach
-                                </select>
+                            <div class="col-span-12 md:col-span-6 relative" x-data="{ manualMode: false }">
+                                <div class="flex items-center justify-between gap-2 mb-1.5">
+                                    <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400">
+                                        <span x-text="manualMode ? 'Input Barang Manual (Belum Terdaftar)' : 'Pilih Produk (Stok Display)'"></span>
+                                        <span class="text-red-500">*</span>
+                                    </label>
+                                    <button type="button" @click="manualMode = !manualMode" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                        <span x-text="manualMode ? '← Pilih dari Daftar' : '+ Belum ada di daftar? Input manual'"></span>
+                                    </button>
+                                </div>
+                                <input type="hidden" :name="`items[${index}][is_manual]`" :value="manualMode ? 1 : 0">
+
+                                <!-- Mode Pilihan dari Daftar Stok Display -->
+                                <div x-show="!manualMode">
+                                    <select :name="`items[${index}][product_key]`" :required="!manualMode" :disabled="manualMode" class="w-full product-select">
+                                        <option value="">Ketik untuk mencari produk...</option>
+                                        @foreach($availableStocks as $stock)
+                                            @php
+                                                $warna = $stock->warna ?? '';
+                                                $key = $stock->sku . '|' . $warna . '|' . $stock->size . '|' . $stock->satuan;
+                                                $label = $stock->sku;
+                                                if ($warna !== '') $label .= " [" . $warna . "]";
+                                                if ($stock->size) $label .= " (Size " . $stock->size . ")";
+                                                $label .= " — Display: " . ($stock->display_qty ?? $stock->total_qty ?? 0) . " " . ($stock->satuan ?? 'PSG');
+                                                if (($stock->gudang_qty ?? 0) > 0) $label .= " (Gudang: " . $stock->gudang_qty . ")";
+                                            @endphp
+                                            <option value="{{ $key }}" data-qty="{{ $stock->display_qty ?? $stock->total_qty ?? 0 }}" data-satuan="{{ $stock->satuan ?? 'PSG' }}">{{ $label }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+
+                                <!-- Mode Input Manual jika barang belum sempat diinput ke sistem -->
+                                <div x-show="manualMode" x-cloak class="grid grid-cols-12 gap-2">
+                                    <div class="col-span-12 sm:col-span-6">
+                                        <input type="text" :name="`items[${index}][manual_sku]`" :required="manualMode" :disabled="!manualMode" placeholder="Model / Type (cth: BlackHawk (M) 0325)" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl p-2.5 text-sm font-medium">
+                                    </div>
+                                    <div class="col-span-6 sm:col-span-3">
+                                        <input type="text" :name="`items[${index}][manual_warna]`" :disabled="!manualMode" placeholder="Warna (cth: Htm/Pth)" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl p-2.5 text-sm">
+                                    </div>
+                                    <div class="col-span-6 sm:col-span-3">
+                                        <input type="text" :name="`items[${index}][manual_size]`" :disabled="!manualMode" placeholder="Size (cth: 38)" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl p-2.5 text-sm text-center font-mono">
+                                    </div>
+                                    <p class="col-span-12 text-[11px] text-amber-600 dark:text-amber-400">
+                                        Penjualan tetap tersimpan & akan muncul di daftar penyesuaian stok untuk Anda dan PIC/Admin.
+                                    </p>
+                                </div>
                             </div>
 
                             <!-- Qty -->

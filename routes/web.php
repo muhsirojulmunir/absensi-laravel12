@@ -99,6 +99,11 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/attendance-rules', [App\Http\Controllers\Shared\AttendanceRuleController::class, 'update'])->name('attendance-rules.update');
         Route::get('/ramayana-stocks', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'index'])->name('ramayana-stocks.index');
         Route::get('/ramayana-stocks/download-template', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'downloadTemplate'])->name('ramayana-stocks.download-template');
+        Route::get('/ramayana-stocks/scan-f4', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'showScanForm'])->name('ramayana-stocks.scan');
+        Route::post('/ramayana-stocks/scan-f4/extract', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'extractPage'])->name('ramayana-stocks.scan.extract');
+        Route::post('/ramayana-stocks/scan-f4/commit', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'commitScan'])->name('ramayana-stocks.scan.commit');
+        Route::post('/ramayana-stocks/transfer', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'transferArea'])->name('ramayana-stocks.transfer');
+        Route::post('/ramayana-stocks/reconciliations/{reconciliation}/resolve', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'resolveReconciliation'])->name('ramayana-stocks.reconciliations.resolve');
         Route::get('/ramayana-stocks/{user}', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'show'])->name('ramayana-stocks.show');
         Route::post('/ramayana-stocks/import', [App\Http\Controllers\SuperAdmin\RamayanaStockController::class, 'import'])->name('ramayana-stocks.import');
 
@@ -158,6 +163,11 @@ Route::middleware(['auth'])->group(function () {
         // Ramayana Stocks
         Route::get('/ramayana-stocks', [App\Http\Controllers\PIC\RamayanaStockController::class, 'index'])->name('ramayana-stocks.index');
         Route::get('/ramayana-stocks/download-template', [App\Http\Controllers\PIC\RamayanaStockController::class, 'downloadTemplate'])->name('ramayana-stocks.download-template');
+        Route::get('/ramayana-stocks/scan-f4', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'showScanForm'])->name('ramayana-stocks.scan');
+        Route::post('/ramayana-stocks/scan-f4/extract', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'extractPage'])->name('ramayana-stocks.scan.extract');
+        Route::post('/ramayana-stocks/scan-f4/commit', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'commitScan'])->name('ramayana-stocks.scan.commit');
+        Route::post('/ramayana-stocks/transfer', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'transferArea'])->name('ramayana-stocks.transfer');
+        Route::post('/ramayana-stocks/reconciliations/{reconciliation}/resolve', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'resolveReconciliation'])->name('ramayana-stocks.reconciliations.resolve');
         Route::get('/ramayana-stocks/{id}', [App\Http\Controllers\PIC\RamayanaStockController::class, 'show'])->name('ramayana-stocks.show');
         Route::post('/ramayana-stocks/import', [App\Http\Controllers\PIC\RamayanaStockController::class, 'import'])->name('ramayana-stocks.import');
 
@@ -258,6 +268,11 @@ Route::middleware(['auth'])->group(function () {
         Route::resource('sales', App\Http\Controllers\KaryawanRamayana\SalesController::class);
         
         Route::get('stocks', [App\Http\Controllers\KaryawanRamayana\StockController::class, 'index'])->name('stocks.index');
+        Route::get('stocks/scan-f4', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'showScanForm'])->name('stocks.scan');
+        Route::post('stocks/scan-f4/extract', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'extractPage'])->name('stocks.scan.extract');
+        Route::post('stocks/scan-f4/commit', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'commitScan'])->name('stocks.scan.commit');
+        Route::post('stocks/transfer', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'transferArea'])->name('stocks.transfer');
+        Route::post('stocks/reconciliations/{reconciliation}/resolve', [App\Http\Controllers\Shared\RamayanaStockOperationController::class, 'resolveReconciliation'])->name('stocks.reconciliations.resolve');
     });
 
     // Save FCM Token (dinonaktifkan - fitur pengingat absensi dihapus)

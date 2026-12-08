@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
 use App\Models\Setting;
 use App\Models\IncomingStock;
+use App\Models\StockReconciliation;
 use App\Services\ExcelImportReader;
+use App\Services\RamayanaStockService;
 
 class RamayanaStockController extends Controller
 {
@@ -19,106 +21,15 @@ class RamayanaStockController extends Controller
     {
         $search = $request->query('search', '');
         $filterDate = $request->query('date', Carbon::today()->toDateString());
-        
-        $query = User::query()->whereHas('role', function($q) {
-            $q->where('slug', 'karyawan_ramayana');
-        })->with('location');
-        
-        if (!empty($search)) {
-            $matchingLocationIds = Location::query()
-                ->where(function($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%");
-                    
-                    $cleanSearch = preg_replace('/[^a-zA-Z0-9]/', '', $search);
-                    if (strlen($cleanSearch) >= 2 && strlen($cleanSearch) <= 4 && ctype_alpha($cleanSearch)) {
-                        $pattern = implode('% ', str_split(strtoupper($cleanSearch))) . '%';
-                        $pattern2 = '%' . implode('%', str_split(strtoupper($cleanSearch))) . '%';
-                        $q->orWhere('name', 'like', $pattern)
-                          ->orWhere('name', 'like', $pattern2);
-                    }
-                    
-                    $words = array_filter(explode(' ', $search));
-                    if (count($words) > 1) {
-                        $q->orWhere(function($subQ) use ($words) {
-                            foreach ($words as $w) {
-                                $subQ->where('name', 'like', "%{$w}%");
-                            }
-                        });
-                    }
-                })
-                ->pluck('id')
-                ->toArray();
 
-            $query->where(function($q) use ($search, $matchingLocationIds) {
-                $q->where('name', 'like', "%$search%");
-                if (!empty($matchingLocationIds)) {
-                    $q->orWhereIn('location_id', $matchingLocationIds);
-                    foreach ($matchingLocationIds as $locId) {
-                        $q->orWhere('additional_location_ids', 'like', "%\"{$locId}\"%")
-                          ->orWhere('additional_location_ids', 'like', "%{$locId}%");
-                    }
-                }
-            });
-        }
-        
-        $users = $query->get();
-        $counterStats = [];
-        $totalOverallStock = 0;
-        $seenLocations = []; // Hindari double-counting jika 1 toko punya beberapa karyawan
-
-        // Hitung total stok & total SKU langsung di database (server-side aggregation),
-        // dikelompokkan per lokasi (atau per user jika user tidak punya lokasi).
-        // Ini menghindari menarik puluhan ribu baris ke PHP yang sangat lambat di koneksi DB remote.
-        $inner = DB::table('sales_inputs as si')
-            ->join('users as u', 'u.id', '=', 'si.user_id')
-            ->select(
-                DB::raw('COALESCE(u.location_id, u.id) as loc_key'),
-                'si.sku', 'si.satuan',
-                DB::raw("SUM(CASE WHEN si.type IN ('stock_in','incoming') THEN si.qty ELSE -si.qty END) as stock")
-            )
-            ->where('si.date', '<=', $filterDate)
-            ->groupBy('loc_key', 'si.sku', 'si.satuan');
-
-        // Hitung SEMUA SKU yang qty-nya tidak nol (termasuk yang minus/defisit), supaya
-        // konsisten dengan halaman detail yang juga menampilkan SKU minus apa adanya.
-        $aggByLocKey = DB::query()->fromSub($inner, 't')
-            ->select('loc_key', DB::raw('SUM(stock) as total_stock'), DB::raw('COUNT(*) as total_sku'))
-            ->where('stock', '!=', 0)
-            ->groupBy('loc_key')
-            ->get()
-            ->keyBy('loc_key');
-
-        foreach ($users as $user) {
-            $locKey = $user->location_id ?: $user->id;
-            $agg = $aggByLocKey->get($locKey);
-
-            $counterTotalStock = $agg->total_stock ?? 0;
-            $counterTotalSku = $agg->total_sku ?? 0;
-
-            $counterStats[] = [
-                'user_id' => $user->id,
-                'spg_name' => $user->name,
-                'location' => $user->location->name ?? 'Belum Ada Lokasi',
-                'total_stock' => $counterTotalStock,
-                'total_sku' => $counterTotalSku
-            ];
-
-            // Hanya tambahkan ke total keseluruhan sekali per lokasi/toko
-            $locationKey = $user->location_id ? 'loc_' . $user->location_id : 'user_' . $user->id;
-            if (!isset($seenLocations[$locationKey])) {
-                $seenLocations[$locationKey] = true;
-                $totalOverallStock += $counterTotalStock;
-            }
-        }
-
-        // Urutkan total stock yang terbesar ada di paling atas
-        usort($counterStats, function ($a, $b) {
-            return $b['total_stock'] <=> $a['total_stock'];
-        });
+        $summary = RamayanaStockService::getAllCounterSummaries($search, $filterDate);
+        $counterStats      = $summary['counterStats'];
+        $totalDisplay      = $summary['totalDisplay'];
+        $totalGudang       = $summary['totalGudang'];
+        $totalOverallStock = $summary['totalOverallStock'];
 
         $locations = Location::all();
 
-        // Ambil timestamp import terakhir untuk setiap lokasi
         $importTimestamps = Setting::where('key', 'like', 'stock_last_import_%')
             ->get()
             ->mapWithKeys(function ($s) {
@@ -127,8 +38,15 @@ class RamayanaStockController extends Controller
             })
             ->toArray();
 
+        $pendingReconciliations = StockReconciliation::where('status', 'pending')
+            ->with(['location', 'user'])
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->get();
+
         return view('pic.ramayana-stocks.index', compact(
-            'counterStats', 'search', 'totalOverallStock', 'locations', 'filterDate', 'importTimestamps'
+            'counterStats', 'search', 'totalDisplay', 'totalGudang', 'totalOverallStock',
+            'locations', 'filterDate', 'importTimestamps', 'pendingReconciliations'
         ));
     }
 
@@ -138,73 +56,25 @@ class RamayanaStockController extends Controller
         $search = $request->query('search', '');
         $filterDate = $request->query('date', Carbon::today()->toDateString());
 
-        $userIds = $user->location_id 
-            ? User::where('location_id', $user->location_id)->pluck('id')->toArray() 
-            : [$user->id];
+        $breakdown = RamayanaStockService::getStoreBreakdown($user->location_id, $user->id, $filterDate, $search);
+        $flatStocks        = $breakdown['flat_stocks'];
+        $totalDisplay      = $breakdown['total_display'];
+        $totalGudang       = $breakdown['total_gudang'];
+        $totalOverallStock = $breakdown['total_overall'];
+        $uniqueSkuCount    = $breakdown['unique_sku_count'];
+        $allProducts       = $breakdown['all_products'];
 
-        $query = SalesInput::query()->whereIn('user_id', $userIds)
-            ->where('date', '<=', $filterDate);
-
-        if (!empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('sku', 'like', "%$search%")
-                  ->orWhere('kode_barang', 'like', "%$search%");
-            });
-        }
-
-        $rawStocks = $query->get();
-
-        $groupedStocks = [];
-        $totalUniqueSkus = [];
-        $totalOverallStock = 0;
-
-        foreach ($rawStocks as $stock) {
-            $key = $stock->sku . '|' . $stock->size;
-            
-            if (!isset($groupedStocks[$key])) {
-                $groupedStocks[$key] = [
-                    'kode_barang' => $stock->kode_barang,
-                    'sku' => $stock->sku,
-                    'size' => $stock->size,
-                    'satuan' => $stock->satuan ?? 'PSG',
-                    'qty' => 0,
-                    'has_stock_in' => false
-                ];
-            }
-            
-            if (in_array($stock->type, ['stock_in', 'incoming'])) {
-                $groupedStocks[$key]['has_stock_in'] = true;
-            }
-            
-            if (empty($groupedStocks[$key]['kode_barang']) && !empty($stock->kode_barang)) {
-                $groupedStocks[$key]['kode_barang'] = $stock->kode_barang;
-            }
-            
-            if (!empty($stock->satuan) && $stock->satuan !== 'PSG') {
-                $groupedStocks[$key]['satuan'] = $stock->satuan;
-            }
-
-            $qty = in_array($stock->type, ['stock_in', 'incoming']) ? $stock->qty : -$stock->qty;
-            $groupedStocks[$key]['qty'] += $qty;
-        }
-
-        $flatStocks = [];
-        
-        foreach ($groupedStocks as $st) {
-            if ($st['qty'] != 0) {
-                $flatStocks[] = $st;
-                $totalUniqueSkus[$st['sku']] = true;
-                $totalOverallStock += $st['qty'];
-            }
-        }
-
-        $uniqueSkuCount = count($totalUniqueSkus);
-        $allProducts = array_keys($totalUniqueSkus);
-        sort($allProducts);
+        $pendingReconciliations = StockReconciliation::query()
+            ->when($user->location_id, fn($q) => $q->where('location_id', $user->location_id), fn($q) => $q->where('user_id', $user->id))
+            ->where('status', 'pending')
+            ->with(['location', 'user'])
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
+            ->get();
 
         return view('pic.ramayana-stocks.show', compact(
-            'user', 'flatStocks', 'search',
-            'uniqueSkuCount', 'totalOverallStock', 'allProducts', 'filterDate'
+            'user', 'flatStocks', 'search', 'totalDisplay', 'totalGudang',
+            'uniqueSkuCount', 'totalOverallStock', 'allProducts', 'filterDate', 'pendingReconciliations'
         ));
     }
 
@@ -424,7 +294,9 @@ class RamayanaStockController extends Controller
 
                 $insertData[] = [
                     'user_id'     => $userId,
+                    'location_id' => $request->import_location_id,
                     'type'        => $insertType,
+                    'stock_area'  => in_array($request->input('import_stock_area'), ['display', 'gudang'], true) ? $request->input('import_stock_area') : 'display',
                     'date'        => $now->toDateString(),
                     'sku'         => $sku,
                     'kode_barang' => $kodeBarang,

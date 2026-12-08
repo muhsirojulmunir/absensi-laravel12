@@ -4,6 +4,8 @@ namespace App\Http\Controllers\KaryawanRamayana;
 
 use App\Http\Controllers\Controller;
 use App\Models\SalesInput;
+use App\Models\StockReconciliation;
+use App\Services\RamayanaStockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
@@ -14,51 +16,29 @@ class StockController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        $userIds = $user->location_id 
-            ? \App\Models\User::where('location_id', $user->location_id)->pluck('id')->toArray() 
-            : [$user->id];
-        
-        // Group stock for this specific store (users in the same location)
-        $rawStocks = SalesInput::select('sku', DB::raw('MAX(kode_barang) as kode_barang'), DB::raw("IFNULL(size, '') as size"), 'satuan',
-                DB::raw("SUM(CASE WHEN type = 'stock_in' THEN qty ELSE 0 END) as total_in"),
-                DB::raw("SUM(CASE WHEN type = 'sale' THEN qty ELSE 0 END) as total_out"),
-                DB::raw("SUM(CASE WHEN type = 'stock_in' THEN qty ELSE -qty END) as current_stock")
-            )
-            ->whereIn('user_id', $userIds)
-            ->groupBy('sku', DB::raw("IFNULL(size, '')"), 'satuan')
+        $breakdown = RamayanaStockService::getStoreBreakdown($user->location_id, $user->id);
+
+        $groupedStocks     = $breakdown['grouped_stocks'];
+        $totalDisplayStock = $breakdown['total_display'];
+        $totalGudangStock  = $breakdown['total_gudang'];
+        $totalOverallStock = $breakdown['total_overall'];
+
+        $pendingReconciliations = StockReconciliation::query()
+            ->when($user->location_id, fn($q) => $q->where('location_id', $user->location_id), fn($q) => $q->where('user_id', $user->id))
+            ->where('status', 'pending')
+            ->with('user')
+            ->orderByDesc('sale_date')
+            ->orderByDesc('id')
             ->get();
 
-        $groupedStocks = [];
-        $totalOverallStock = 0;
-
-        foreach ($rawStocks as $stock) {
-            $key = $stock->sku . '|' . $stock->size . '|' . $stock->satuan;
-
-            if (!isset($groupedStocks[$key])) {
-                $groupedStocks[$key] = [
-                    'sku' => $stock->sku,
-                    'kode_barang' => $stock->kode_barang,
-                    'total_stock' => 0,
-                    'sizes' => []
-                ];
-            }
-
-            $groupedStocks[$key]['sizes'][$stock->size] = [
-                'qty' => $stock->current_stock,
-                'kode' => $stock->kode_barang,
-                'satuan' => $stock->satuan ?? 'PSG'
-            ];
-            $groupedStocks[$key]['total_stock'] += $stock->current_stock;
-            $totalOverallStock += $stock->current_stock;
-        }
-
-        // Sort sizes logically
-        foreach ($groupedStocks as &$group) {
-            ksort($group['sizes'], SORT_NUMERIC);
-        }
-        unset($group);
-
-        return view('karyawan_ramayana.stocks.index', compact('groupedStocks', 'totalOverallStock', 'user'));
+        return view('karyawan_ramayana.stocks.index', compact(
+            'groupedStocks',
+            'totalDisplayStock',
+            'totalGudangStock',
+            'totalOverallStock',
+            'pendingReconciliations',
+            'user'
+        ));
     }
 
     public function create()

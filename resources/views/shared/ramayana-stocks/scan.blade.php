@@ -1,0 +1,521 @@
+@extends('layouts.master')
+@section('title', 'Scan Kertas Stok F4 (AI OCR)')
+
+@section('content')
+@php
+    $backRoute = $isSpg
+        ? route('karyawan_ramayana.stocks.index')
+        : route($routePrefix . '.index');
+@endphp
+
+<div class="space-y-6 pb-20"
+     x-data="f4Scanner({
+        locations: {{ Illuminate\Support\Js::from($locations->map(fn($l) => ['id' => $l->id, 'name' => $l->name])->values()) }},
+        selectedLocationId: {{ Illuminate\Support\Js::from($selectedLocationId ? (int) $selectedLocationId : '') }},
+        isSpg: {{ $isSpg ? 'true' : 'false' }},
+        defaultArea: {{ Illuminate\Support\Js::from($defaultArea) }},
+        extractUrl: {{ Illuminate\Support\Js::from(route($routePrefix . '.scan.extract')) }},
+        commitUrl: {{ Illuminate\Support\Js::from(route($routePrefix . '.scan.commit')) }},
+        csrfToken: {{ Illuminate\Support\Js::from(csrf_token()) }}
+     })">
+
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+            <a href="{{ $backRoute }}" class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+            </a>
+            <div>
+                <h2 class="text-xl sm:text-2xl font-bold text-slate-800 dark:text-white tracking-tight">Scan Kertas Stok F4 (Otomatis)</h2>
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">Foto beberapa lembar Laporan Stok Harian (10+ lembar didukung), cek silang matematika, lalu simpan ke Display atau Gudang.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 1: Pengaturan Target Counter, Area & Mode -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <!-- Counter -->
+            <div class="lg:col-span-4 relative" @click.outside="locOpen = false">
+                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">1. Counter Tujuan</label>
+                <template x-if="isSpg">
+                    <div class="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-800 dark:text-white">
+                        <span x-text="selectedLocationName || 'Counter Anda'"></span>
+                    </div>
+                </template>
+                <template x-if="!isSpg">
+                    <div class="relative">
+                        <input type="text"
+                            x-model="locQuery"
+                            @focus="locOpen = true; $el.select()"
+                            @input="locOpen = true; locationId = ''"
+                            @keydown.escape="locOpen = false"
+                            @keydown.enter.prevent="if (filteredLocations.length) selectLocation(filteredLocations[0])"
+                            placeholder="Cari nama / kode counter..."
+                            class="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-medium focus:ring-2 focus:ring-indigo-500">
+                        <div x-show="locOpen" x-cloak class="absolute left-0 top-full mt-1.5 z-30 w-full max-h-52 overflow-y-auto bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl divide-y divide-slate-100 dark:divide-slate-700">
+                            <template x-for="loc in filteredLocations" :key="loc.id">
+                                <button type="button" @click="selectLocation(loc)" class="w-full text-left px-3.5 py-2 text-sm text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-900/30" x-text="loc.name"></button>
+                            </template>
+                            <div x-show="filteredLocations.length === 0" class="px-3.5 py-2.5 text-xs text-slate-400 italic">Counter tidak ditemukan.</div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Area -->
+            <div class="lg:col-span-3">
+                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">2. Area Stok Target</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="stockArea = 'display'"
+                        :class="stockArea === 'display' ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+                        class="px-3 py-2.5 rounded-xl border text-xs font-bold transition-all text-center">
+                        Display / Rak
+                    </button>
+                    <button type="button" @click="stockArea = 'gudang'"
+                        :class="stockArea === 'gudang' ? 'bg-amber-600 text-white border-amber-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+                        class="px-3 py-2.5 rounded-xl border text-xs font-bold transition-all text-center">
+                        Gudang
+                    </button>
+                </div>
+            </div>
+
+            <!-- Mode -->
+            <div class="lg:col-span-3">
+                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">3. Cara Simpan</label>
+                <select x-model="saveMode" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-semibold">
+                    <option value="opname">Set Stok Riil (Opname — sesuaikan dgn kertas)</option>
+                    <option value="add">Tambah Stok (akumulasi ke saldo)</option>
+                </select>
+            </div>
+
+            <!-- Date -->
+            <div class="lg:col-span-2">
+                <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">4. Tanggal</label>
+                <input type="date" x-model="reportDate" class="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-slate-900 dark:text-white font-medium">
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: Upload Multi-Lembar Foto Kertas F4 -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+            <div>
+                <h3 class="text-base font-bold text-slate-800 dark:text-white">Lembar Foto Kertas F4 (<span x-text="pages.length"></span> halaman)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Tips: Foto tegak lurus & cukup terang supaya tulisan tangan dan coretan merah (/) terbaca akurat. Bisa tambah berkali-kali hingga 10+ lembar.
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <label class="cursor-pointer inline-flex items-center px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors">
+                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    + Tambah Foto / File
+                    <input type="file" accept="image/*" multiple class="hidden" @change="handleFiles($event)">
+                </label>
+                <button type="button"
+                    @click="processAllPending()"
+                    :disabled="isProcessing || pages.length === 0"
+                    class="inline-flex items-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all">
+                    <svg x-show="isProcessing" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                    <span x-text="isProcessing ? processingLabel : 'Baca Semua Kertas (AI OCR)'"></span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Thumbnail Queue -->
+        <div x-show="pages.length > 0" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-3">
+            <template x-for="(p, idx) in pages" :key="p.uid">
+                <div @click="activePageIndex = idx"
+                     class="relative group rounded-xl overflow-hidden border-2 cursor-pointer transition-all bg-slate-100 dark:bg-slate-800"
+                     :class="activePageIndex === idx ? 'border-indigo-600 ring-2 ring-indigo-500/30' : 'border-slate-200 dark:border-slate-700'">
+                    <img :src="p.previewUrl" class="w-full h-24 object-cover">
+                    <div class="p-1.5 bg-white/95 dark:bg-slate-900/95 flex items-center justify-between text-[10px] font-bold">
+                        <span class="text-slate-700 dark:text-slate-200" x-text="'Hal ' + (idx + 1)"></span>
+                        <span x-show="p.status === 'pending'" class="text-slate-400">Menunggu</span>
+                        <span x-show="p.status === 'processing'" class="text-indigo-600 animate-pulse">Membaca...</span>
+                        <span x-show="p.status === 'done'" class="text-emerald-600" x-text="p.rowCount + ' brs'"></span>
+                        <span x-show="p.status === 'error'" class="text-rose-600">Gagal</span>
+                    </div>
+                    <button type="button" @click.stop="removePage(idx)" title="Hapus halaman"
+                        class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                        &times;
+                    </button>
+                    <button x-show="p.status === 'error' || p.status === 'done'" type="button" @click.stop="processSinglePage(idx)" title="Scan ulang halaman ini"
+                        class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                        Ulang
+                    </button>
+                </div>
+            </template>
+        </div>
+
+        <div x-show="pages.length === 0" class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
+            Belum ada foto kertas yang dipilih. Klik tombol <strong>+ Tambah Foto / File</strong> di kanan atas untuk memilih 1 atau banyak lembar F4 sekaligus.
+        </div>
+    </div>
+
+    <!-- Step 3: Preview Hasil OCR & Cek Silang -->
+    <div x-show="pages.length > 0 || rows.length > 0" x-cloak class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- Left: Photo Zoom Preview -->
+        <div class="lg:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm lg:sticky lg:top-4">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <h4 class="text-sm font-bold text-slate-800 dark:text-white">
+                    Foto Halaman <span x-text="activePageIndex + 1"></span>
+                </h4>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" @click="zoomScale = Math.max(1, zoomScale - 0.5)" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">-</button>
+                    <span class="text-xs font-mono text-slate-500" x-text="Math.round(zoomScale * 100) + '%'"></span>
+                    <button type="button" @click="zoomScale = Math.min(3, zoomScale + 0.5)" class="px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300">+</button>
+                </div>
+            </div>
+
+            <template x-if="activePage">
+                <div>
+                    <div class="overflow-auto max-h-[540px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-950/5">
+                        <img :src="activePage.previewUrl" :style="`transform: scale(${zoomScale}); transform-origin: top left;`" class="w-full h-auto transition-transform">
+                    </div>
+                    <div x-show="activePage.meta" class="mt-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 text-xs space-y-1 text-slate-600 dark:text-slate-300">
+                        <div>Counter kertas: <strong x-text="activePage.meta?.counter || '-'"></strong></div>
+                        <div>SPG kertas: <strong x-text="activePage.meta?.spg_name || '-'"></strong> | Periode: <strong x-text="activePage.meta?.period || '-'"></strong></div>
+                        <div x-show="activePage.meta?.footer_stock_akhir !== null">Footer Stock Akhir kertas: <strong class="text-indigo-600 dark:text-indigo-400" x-text="activePage.meta?.footer_stock_akhir"></strong></div>
+                    </div>
+                    <div x-show="activePage.errorMessage" class="mt-2 p-2.5 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 text-xs font-medium" x-text="activePage.errorMessage"></div>
+                </div>
+            </template>
+        </div>
+
+        <!-- Right: Editable Extracted Table -->
+        <div class="lg:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <span x-text="rows.length"></span> Baris
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-900/30 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                        Total Qty: <span x-text="totalQty"></span>
+                    </span>
+                    <span x-show="warningCount > 0" class="px-2.5 py-1 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-xs font-bold text-amber-800 dark:text-amber-300">
+                        <span x-text="warningCount"></span> Perlu Dicek
+                    </span>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" @click="onlyNeedsCheck = !onlyNeedsCheck"
+                        :class="onlyNeedsCheck ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'"
+                        class="px-3 py-1.5 rounded-lg text-xs font-bold transition-colors">
+                        <span x-text="onlyNeedsCheck ? 'Tampilkan Semua' : 'Filter Perlu Dicek'"></span>
+                    </button>
+                    <button type="button" @click="addManualRow()" class="px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100">
+                        + Tambah Baris
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto max-h-[600px]">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold sticky top-0 z-10">
+                        <tr>
+                            <th class="p-2.5 w-12 text-center">Hal</th>
+                            <th class="p-2.5">Model / Type</th>
+                            <th class="p-2.5 w-28">Warna</th>
+                            <th class="p-2.5 w-16 text-center">Size</th>
+                            <th class="p-2.5 w-20 text-center">Qty</th>
+                            <th class="p-2.5 w-36">Status Cek</th>
+                            <th class="p-2.5 w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                        <template x-for="(r, rIdx) in rows" :key="r.uid">
+                            <tr x-show="!onlyNeedsCheck || r.needs_check"
+                                :class="r.needs_check ? 'bg-amber-50/70 dark:bg-amber-950/25' : 'hover:bg-slate-50/60 dark:hover:bg-slate-800/40'">
+                                <td class="p-2 text-center font-mono text-slate-500">
+                                    <button type="button" @click="jumpToPage(r.page)" class="underline hover:text-indigo-600" x-text="'H' + r.page"></button>
+                                </td>
+                                <td class="p-1.5">
+                                    <input type="text" x-model="r.sku" class="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white font-semibold text-xs">
+                                </td>
+                                <td class="p-1.5">
+                                    <input type="text" x-model="r.warna" placeholder="-" class="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs">
+                                </td>
+                                <td class="p-1.5">
+                                    <input type="text" x-model="r.size" placeholder="-" class="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono text-slate-800 dark:text-white text-xs">
+                                </td>
+                                <td class="p-1.5">
+                                    <input type="number" min="0" x-model.number="r.qty" class="w-full px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-bold text-indigo-700 dark:text-indigo-300 text-xs">
+                                </td>
+                                <td class="p-1.5">
+                                    <template x-if="r.needs_check">
+                                        <button type="button" @click="r.needs_check = false" title="Klik jika sudah sesuai foto kertas"
+                                            class="w-full text-left px-2 py-1 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-semibold leading-tight hover:bg-emerald-100 hover:text-emerald-800">
+                                            <span x-text="r.check_reason || 'Cek ulang'"></span>
+                                        </button>
+                                    </template>
+                                    <template x-if="!r.needs_check">
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">OK</span>
+                                    </template>
+                                </td>
+                                <td class="p-1.5 text-center">
+                                    <button type="button" @click="removeRow(rIdx)" class="text-rose-500 hover:text-rose-700 font-bold text-sm px-1">&times;</button>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-show="rows.length === 0">
+                            <td colspan="7" class="p-8 text-center text-slate-400 text-xs">
+                                Klik <strong>Baca Semua Kertas (AI OCR)</strong> di atas untuk mengekstrak tabel dari foto kertas Anda.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sticky Commit Bar -->
+    <div x-show="rows.length > 0" x-cloak class="fixed bottom-4 left-4 right-4 md:left-72 z-40">
+        <div class="max-w-5xl mx-auto bg-slate-900 dark:bg-slate-800 text-white rounded-2xl p-3.5 sm:px-5 shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="text-xs sm:text-sm">
+                Target: <strong class="text-indigo-300 uppercase" x-text="stockArea"></strong>
+                &bull; Mode: <strong x-text="saveMode === 'opname' ? 'Set Stok Riil (Opname)' : 'Tambah Stok'"></strong>
+                &bull; <strong x-text="rows.length"></strong> baris (<strong x-text="totalQty"></strong> pcs)
+            </div>
+            <button type="button" @click="commitToStock()" :disabled="isSaving || isProcessing"
+                class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white text-xs sm:text-sm font-bold shadow-lg transition-all">
+                <span x-text="isSaving ? 'Menyimpan...' : 'Simpan ke Stok ' + (stockArea === 'gudang' ? 'Gudang' : 'Display')"></span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@push('scripts')
+<script>
+function f4Scanner(config) {
+    return {
+        locations: config.locations || [],
+        locationId: config.selectedLocationId || '',
+        isSpg: config.isSpg,
+        locQuery: '',
+        locOpen: false,
+        stockArea: config.defaultArea || 'display',
+        saveMode: 'opname',
+        reportDate: new Date().toISOString().slice(0, 10),
+        pages: [],
+        rows: [],
+        activePageIndex: 0,
+        zoomScale: 1,
+        onlyNeedsCheck: false,
+        isProcessing: false,
+        processingLabel: '',
+        isSaving: false,
+
+        init() {
+            if (this.locationId) {
+                const found = this.locations.find(l => Number(l.id) === Number(this.locationId));
+                if (found) this.locQuery = found.name;
+            }
+        },
+        get selectedLocationName() {
+            const found = this.locations.find(l => Number(l.id) === Number(this.locationId));
+            return found ? found.name : (this.locations[0]?.name || '');
+        },
+        get filteredLocations() {
+            const q = this.locQuery.trim().toLowerCase();
+            if (!q) return this.locations;
+            return this.locations.filter(l => l.name.toLowerCase().includes(q));
+        },
+        selectLocation(loc) {
+            this.locationId = loc.id;
+            this.locQuery = loc.name;
+            this.locOpen = false;
+        },
+        get activePage() {
+            return this.pages[this.activePageIndex] || null;
+        },
+        get totalQty() {
+            return this.rows.reduce((sum, r) => sum + (parseInt(r.qty, 10) || 0), 0);
+        },
+        get warningCount() {
+            return this.rows.filter(r => r.needs_check).length;
+        },
+        async handleFiles(event) {
+            const files = Array.from(event.target.files || []);
+            for (const file of files) {
+                const compressed = await this.compressImage(file, 1600, 0.86);
+                this.pages.push({
+                    uid: Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                    previewUrl: compressed.dataUrl,
+                    base64: compressed.base64,
+                    mimeType: 'image/jpeg',
+                    status: 'pending',
+                    rowCount: 0,
+                    meta: null,
+                    errorMessage: ''
+                });
+            }
+            event.target.value = '';
+        },
+        compressImage(file, maxWidth, quality) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let w = img.width, h = img.height;
+                        if (w > maxWidth) {
+                            h = Math.round(h * (maxWidth / w));
+                            w = maxWidth;
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = w;
+                        canvas.height = h;
+                        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+                        resolve({ dataUrl, base64: dataUrl.split(',')[1] });
+                    };
+                    img.src = e.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        },
+        removePage(idx) {
+            const pageNum = idx + 1;
+            this.pages.splice(idx, 1);
+            this.rows = this.rows.filter(r => r.page !== pageNum).map(r => r.page > pageNum ? { ...r, page: r.page - 1 } : r);
+            if (this.activePageIndex >= this.pages.length) {
+                this.activePageIndex = Math.max(0, this.pages.length - 1);
+            }
+        },
+        async processAllPending() {
+            this.isProcessing = true;
+            for (let i = 0; i < this.pages.length; i++) {
+                if (this.pages[i].status === 'done') continue;
+                this.processingLabel = `Membaca Hal ${i + 1} / ${this.pages.length}...`;
+                this.activePageIndex = i;
+                await this.processSinglePage(i);
+            }
+            this.isProcessing = false;
+            this.processingLabel = '';
+        },
+        async processSinglePage(idx) {
+            const pageObj = this.pages[idx];
+            if (!pageObj) return;
+            const pageNum = idx + 1;
+            pageObj.status = 'processing';
+            pageObj.errorMessage = '';
+
+            try {
+                const res = await fetch(config.extractUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': config.csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        image_base64: pageObj.base64,
+                        mime_type: pageObj.mimeType,
+                        location_id: this.locationId || null,
+                        page_number: pageNum
+                    })
+                });
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    throw new Error(json.message || 'Gagal memproses foto halaman ' + pageNum);
+                }
+                const data = json.data;
+                pageObj.meta = {
+                    counter: data.counter,
+                    spg_name: data.spg_name,
+                    period: data.period,
+                    footer_stock_akhir: data.footer_stock_akhir
+                };
+                // Ganti baris lama untuk halaman ini jika scan ulang
+                this.rows = this.rows.filter(r => r.page !== pageNum);
+                const newRows = (data.rows || []).map(r => ({
+                    ...r,
+                    uid: pageNum + '-' + Math.random().toString(36).slice(2, 8)
+                }));
+                this.rows.push(...newRows);
+                this.rows.sort((a, b) => a.page - b.page);
+                pageObj.rowCount = newRows.length;
+                pageObj.status = 'done';
+            } catch (err) {
+                pageObj.status = 'error';
+                pageObj.errorMessage = err.message || 'Terjadi kesalahan koneksi';
+            }
+        },
+        jumpToPage(pageNum) {
+            const idx = Math.max(0, Math.min(this.pages.length - 1, pageNum - 1));
+            this.activePageIndex = idx;
+        },
+        addManualRow() {
+            this.rows.push({
+                uid: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+                page: this.activePageIndex + 1,
+                sku: '',
+                warna: '',
+                size: '',
+                satuan: 'PSG',
+                qty: 1,
+                needs_check: false,
+                check_reason: ''
+            });
+        },
+        removeRow(idx) {
+            this.rows.splice(idx, 1);
+        },
+        async commitToStock() {
+            if (!this.isSpg && !this.locationId) {
+                alert('Silakan pilih Counter Tujuan terlebih dahulu.');
+                return;
+            }
+            const cleanItems = this.rows
+                .filter(r => String(r.sku || '').trim() !== '')
+                .map(r => ({
+                    sku: String(r.sku).trim(),
+                    warna: String(r.warna || '').trim(),
+                    size: String(r.size || '').trim(),
+                    satuan: String(r.satuan || 'PSG').trim() || 'PSG',
+                    qty: Math.max(0, parseInt(r.qty, 10) || 0)
+                }));
+
+            if (cleanItems.length === 0) {
+                alert('Tidak ada baris produk yang valid untuk disimpan.');
+                return;
+            }
+            if (this.warningCount > 0 && !confirm(`Masih ada ${this.warningCount} baris bertanda "Perlu Dicek". Tetap simpan sekarang?`)) {
+                return;
+            }
+
+            this.isSaving = true;
+            try {
+                const res = await fetch(config.commitUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': config.csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        location_id: this.locationId,
+                        stock_area: this.stockArea,
+                        mode: this.saveMode,
+                        date: this.reportDate,
+                        items: cleanItems
+                    })
+                });
+                const json = await res.json();
+                if (!res.ok || !json.success) {
+                    throw new Error(json.message || 'Gagal menyimpan stok.');
+                }
+                alert(json.message);
+                window.location.href = json.redirect_url;
+            } catch (err) {
+                alert(err.message || 'Gagal menyimpan stok.');
+            } finally {
+                this.isSaving = false;
+            }
+        }
+    };
+}
+</script>
+@endpush
+@endsection

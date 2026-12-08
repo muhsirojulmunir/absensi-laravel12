@@ -8,7 +8,9 @@ class SalesInput extends Model
 {
     protected $fillable = [
         'user_id',
+        'location_id',
         'type',
+        'stock_area',
         'sku',
         'kode_barang',
         'size',
@@ -18,6 +20,11 @@ class SalesInput extends Model
         'satuan',
         'date',
     ];
+
+    public function location()
+    {
+        return $this->belongsTo(Location::class);
+    }
 
     public function user()
     {

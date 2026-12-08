@@ -6,7 +6,33 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 
-<div class="space-y-6" x-data="{ search: '' }">
+<div class="space-y-6" x-data="{
+    search: '',
+    areaFilter: 'all',
+    showTransferModal: false,
+    transferSku: '',
+    transferWarna: '',
+    transferSize: '',
+    transferSatuan: 'PSG',
+    transferQty: 1,
+    transferFrom: 'gudang',
+    transferTo: 'display',
+    openTransfer(sku, warna, size, satuan, maxGudang) {
+        this.transferSku = sku;
+        this.transferWarna = warna || '';
+        this.transferSize = size || '';
+        this.transferSatuan = satuan || 'PSG';
+        this.transferFrom = maxGudang > 0 ? 'gudang' : 'display';
+        this.transferTo = this.transferFrom === 'gudang' ? 'display' : 'gudang';
+        this.transferQty = 1;
+        this.showTransferModal = true;
+    },
+    swapAreas() {
+        const tmp = this.transferFrom;
+        this.transferFrom = this.transferTo;
+        this.transferTo = tmp;
+    }
+}">
     <!-- Header & Actions -->
     <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -21,6 +47,9 @@
         </div>
 
         <div class="flex flex-wrap gap-2 mt-4 sm:mt-0">
+            <a href="{{ route('super-admin.ramayana-stocks.scan', ['location_id' => $user->location_id]) }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 text-white hover:bg-indigo-700 rounded-xl text-sm font-bold shadow-sm transition-all">
+                Scan Kertas F4
+            </a>
             <a href="{{ route('super-admin.ramayana-stocks.incoming.create', $user->id) }}" class="inline-flex items-center px-4 py-2 bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-800/50 rounded-xl text-sm font-bold shadow-sm transition-all">
                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                 Barang Masuk
@@ -37,6 +66,34 @@
                 <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                 Export Excel
             </button>
+        </div>
+    </div>
+
+    @if(session('success'))
+        <div class="p-4 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 rounded-xl border border-emerald-200 dark:border-emerald-800 text-sm font-medium">{{ session('success') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="p-4 bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 rounded-xl border border-rose-200 dark:border-rose-800 text-sm font-medium">{{ session('error') }}</div>
+    @endif
+
+    @include('shared.ramayana-stocks.partials.reconciliation-panel', [
+        'pendingReconciliations' => $pendingReconciliations ?? collect(),
+        'routePrefix' => 'super-admin.ramayana-stocks',
+        'showLocation' => false
+    ])
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/60 rounded-2xl p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Stok Display</p>
+            <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Stok Gudang</p>
+            <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Persediaan</p>
+            <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
         </div>
     </div>
 
@@ -66,6 +123,11 @@
             @if($filterDate !== \Carbon\Carbon::today()->toDateString())
                 <a href="{{ route('super-admin.ramayana-stocks.show', $user->id) }}" class="ml-2 text-blue-500 hover:text-blue-700 font-semibold underline">Reset ke Hari Ini</a>
             @endif
+            <div class="ml-auto flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                <button type="button" @click="areaFilter = 'all'" :class="areaFilter === 'all' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Semua</button>
+                <button type="button" @click="areaFilter = 'display'" :class="areaFilter === 'display' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Display</button>
+                <button type="button" @click="areaFilter = 'gudang'" :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Gudang</button>
+            </div>
         </div>
     </div>
 
@@ -91,23 +153,37 @@
                     <th onclick="sortTable('qty')" style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: center; font-weight: bold; cursor: pointer; user-select: none;">
                         Total Quantity <span id="sort-qty-icon" style="font-size: 11px; margin-left: 4px; opacity: 0.8;">⇅</span>
                     </th>
-                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: left; font-weight: bold;">Keterangan</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: left; font-weight: bold;">Display / Gudang</th>
                 </tr>
             </thead>
             <tbody>
                 @php $rowNo = 1; @endphp
                 @forelse($flatStocks as $stock)
-                @php $isEven = $rowNo % 2 === 0; @endphp
-                <tr x-show="search === '' || '{{ strtolower(($stock['sku'] ?? '') . ' ' . ($stock['kode_barang'] ?? '')) }}'.includes(search.toLowerCase())"
+                @php
+                    $isEven = $rowNo % 2 === 0;
+                    $dQty = (int) ($stock['display_qty'] ?? $stock['qty'] ?? 0);
+                    $gQty = (int) ($stock['gudang_qty'] ?? 0);
+                    $hay = strtolower(($stock['sku'] ?? '') . ' ' . ($stock['warna'] ?? '') . ' ' . ($stock['kode_barang'] ?? ''));
+                @endphp
+                <tr x-show="(search === '' || {{ Illuminate\Support\Js::from($hay) }}.includes(search.toLowerCase())) && (areaFilter === 'all' || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0))"
                     data-orig-index="{{ $rowNo - 1 }}"
-                    data-name="{{ strtolower($stock['sku'] ?? '') }}@if(!empty($stock['size'])) {{ strtolower($stock['size']) }}@endif"
+                    data-name="{{ strtolower($stock['sku'] ?? '') }}@if(!empty($stock['warna'])) [{{ strtolower($stock['warna']) }}]@endif@if(!empty($stock['size'])) {{ strtolower($stock['size']) }}@endif"
                     data-qty="{{ $stock['qty'] }}"
                     style="background-color: {{ $isEven ? '#eef2ff' : '#ffffff' }};">
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; color: #666;">{{ $rowNo++ }}</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; font-family: monospace; font-weight: bold;">{{ $stock['kode_barang'] ?: '-' }}</td>
-                    <td style="border: 1px solid #c0c0c0; padding: 8px;">{{ $stock['sku'] }}@if(!empty($stock['size'])) {{ $stock['size'] }} @endif</td>
+                    <td style="border: 1px solid #c0c0c0; padding: 8px;">{{ $stock['sku'] }}@if(!empty($stock['warna'])) [{{ $stock['warna'] }}]@endif @if(!empty($stock['size'])) {{ $stock['size'] }} @endif</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; font-weight: bold; color: {{ $stock['qty'] < 0 ? '#dc2626' : ($stock['qty'] == 0 ? '#d97706' : '#059669') }};">{{ number_format($stock['qty'], 2, '.', '') }} {{ $stock['satuan'] }}</td>
-                    <td style="border: 1px solid #c0c0c0; padding: 8px;"></td>
+                    <td style="border: 1px solid #c0c0c0; padding: 8px; font-size: 12px;">
+                        <div class="flex items-center justify-between gap-2">
+                            <span><strong>D:</strong> {{ $dQty }} | <strong>G:</strong> {{ $gQty }}</span>
+                            <button type="button"
+                                @click="openTransfer({{ Illuminate\Support\Js::from($stock['sku']) }}, {{ Illuminate\Support\Js::from($stock['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) ($stock['size'] ?? '')) }}, {{ Illuminate\Support\Js::from($stock['satuan'] ?? 'PSG') }}, {{ $gQty }})"
+                                class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold">
+                                Pindah
+                            </button>
+                        </div>
+                    </td>
                 </tr>
                 @empty
                 <tr>
@@ -125,6 +201,42 @@
                 </tr>
             </tfoot>
         </table>
+    </div>
+
+    <!-- Modal Transfer Gudang <-> Display -->
+    <div x-show="showTransferModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70">
+        <div @click.outside="showTransferModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Pindah Stok Display ↔ Gudang</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                <strong x-text="transferSku"></strong>
+                <span x-show="transferWarna" x-text="'[' + transferWarna + ']'"></span>
+                <span x-show="transferSize" x-text="'Size ' + transferSize"></span>
+            </p>
+            <form action="{{ route('super-admin.ramayana-stocks.transfer') }}" method="POST" class="mt-4 space-y-3">
+                @csrf
+                <input type="hidden" name="location_id" value="{{ $user->location_id }}">
+                <input type="hidden" name="store_user_id" value="{{ $user->id }}">
+                <input type="hidden" name="sku" :value="transferSku">
+                <input type="hidden" name="warna" :value="transferWarna">
+                <input type="hidden" name="size" :value="transferSize">
+                <input type="hidden" name="satuan" :value="transferSatuan">
+                <input type="hidden" name="from_area" :value="transferFrom">
+                <input type="hidden" name="to_area" :value="transferTo">
+                <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                    <div>Dari: <span class="uppercase text-indigo-600" x-text="transferFrom"></span></div>
+                    <button type="button" @click="swapAreas()" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">⇄ Tukar Arah</button>
+                    <div>Ke: <span class="uppercase text-emerald-600" x-text="transferTo"></span></div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Jumlah (<span x-text="transferSatuan"></span>)</label>
+                    <input type="number" name="qty" min="1" x-model="transferQty" required class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" @click="showTransferModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Batal</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">Pindahkan</button>
+                </div>
+            </form>
+        </div>
     </div>
 
 </div>
@@ -416,7 +528,7 @@ function exportToExcel() {
 
     @php $excelNo = 1; @endphp
     @foreach($flatStocks as $stock)
-    data.push([{{ $excelNo++ }}, "{{ $stock['kode_barang'] ?: '-' }}", "{{ addslashes($stock['sku'] ?? '') }}@if(!empty($stock['size'])) {{ $stock['size'] }}@endif", {{ $stock['qty'] }}, "{{ $stock['satuan'] }}", ""]);
+    data.push([{{ $excelNo++ }}, "{{ $stock['kode_barang'] ?: '-' }}", "{{ addslashes($stock['sku'] ?? '') }}@if(!empty($stock['warna'])) [{{ addslashes($stock['warna']) }}]@endif @if(!empty($stock['size'])) {{ $stock['size'] }}@endif", {{ $stock['qty'] }}, "{{ $stock['satuan'] }}", "Display: {{ $stock['display_qty'] ?? 0 }} | Gudang: {{ $stock['gudang_qty'] ?? 0 }}"]);
     @endforeach
 
     data.push(["", "", "TOTAL", {{ $totalOverallStock }}, "", ""]);
