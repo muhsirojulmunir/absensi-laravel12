@@ -322,9 +322,11 @@
                 </div>
             </div>
 
-            <!-- Data Table inside the x-data scope -->
+            @include('shared.ramayana-stocks.partials.mobile-counter-cards', ['routePrefix' => 'super-admin.ramayana-stocks'])
+
+            <!-- Data Table inside the x-data scope (Desktop) -->
             <div
-                class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden mt-6">
+                class="hidden md:block bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden mt-6">
                 <div class="overflow-x-auto">
                     <table class="w-full text-left border-collapse whitespace-nowrap">
                         <thead>

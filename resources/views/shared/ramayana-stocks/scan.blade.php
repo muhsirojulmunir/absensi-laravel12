@@ -8,7 +8,7 @@
         : route($routePrefix . '.index');
 @endphp
 
-<div class="space-y-6 pb-20"
+<div class="space-y-5 pb-40 lg:pb-24"
      x-data="f4Scanner({
         locations: {{ Illuminate\Support\Js::from($locations->map(fn($l) => ['id' => $l->id, 'name' => $l->name])->values()) }},
         selectedLocationId: {{ Illuminate\Support\Js::from($selectedLocationId ? (int) $selectedLocationId : '') }},
@@ -106,16 +106,21 @@
                     Tips: Foto tegak lurus & cukup terang supaya tulisan tangan dan coretan merah (/) terbaca akurat. Bisa tambah berkali-kali hingga 10+ lembar.
                 </p>
             </div>
-            <div class="flex flex-wrap items-center gap-2.5">
-                <label class="cursor-pointer inline-flex items-center px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors">
-                    <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-                    + Tambah Foto / File
+            <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
+                <label class="cursor-pointer inline-flex items-center justify-center px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition-colors">
+                    <svg class="w-4 h-4 mr-1.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    <span>Kamera</span>
+                    <input type="file" accept="image/*" capture="environment" class="hidden" @change="handleFiles($event)">
+                </label>
+                <label class="cursor-pointer inline-flex items-center justify-center px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-white text-xs font-bold border border-slate-200 dark:border-slate-700 transition-colors">
+                    <svg class="w-4 h-4 mr-1.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    <span>+ Pilih File</span>
                     <input type="file" accept="image/*" multiple class="hidden" @change="handleFiles($event)">
                 </label>
                 <button type="button"
                     @click="processAllPending()"
                     :disabled="isProcessing || pages.length === 0"
-                    class="inline-flex items-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all">
+                    class="col-span-2 sm:col-span-1 inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 disabled:opacity-50 text-white text-xs font-bold shadow-md transition-all">
                     <svg x-show="isProcessing" class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
                     <span x-text="isProcessing ? processingLabel : 'Baca Semua Kertas (AI OCR)'"></span>
                 </button>
@@ -137,19 +142,19 @@
                         <span x-show="p.status === 'error'" class="text-rose-600">Gagal</span>
                     </div>
                     <button type="button" @click.stop="removePage(idx)" title="Hapus halaman"
-                        class="absolute top-1 right-1 w-5 h-5 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                        class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center shadow opacity-95 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                         &times;
                     </button>
                     <button x-show="p.status === 'error' || p.status === 'done'" type="button" @click.stop="processSinglePage(idx)" title="Scan ulang halaman ini"
-                        class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold opacity-0 group-hover:opacity-100 transition-opacity">
+                        class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded bg-slate-900/85 text-white text-[10px] font-bold shadow opacity-95 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
                         Ulang
                     </button>
                 </div>
             </template>
         </div>
 
-        <div x-show="pages.length === 0" class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-8 text-center text-slate-400 dark:text-slate-500 text-sm">
-            Belum ada foto kertas yang dipilih. Klik tombol <strong>+ Tambah Foto / File</strong> di kanan atas untuk memilih 1 atau banyak lembar F4 sekaligus.
+        <div x-show="pages.length === 0" class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl p-6 sm:p-8 text-center text-slate-400 dark:text-slate-500 text-xs sm:text-sm">
+            Belum ada foto kertas yang dipilih. Gunakan tombol <strong>Kamera</strong> (foto langsung di HP) atau <strong>+ Pilih File</strong> (banyak foto sekaligus dari galeri).
         </div>
     </div>
 
@@ -210,7 +215,57 @@
                 </div>
             </div>
 
-            <div class="overflow-x-auto max-h-[600px]">
+            <!-- Mobile Card View (nyaman di layar HP tanpa geser kiri-kanan) -->
+            <div class="md:hidden divide-y divide-slate-100 dark:divide-slate-800 max-h-[600px] overflow-y-auto">
+                <template x-for="(r, rIdx) in rows" :key="'mob-' + r.uid">
+                    <div x-show="!onlyNeedsCheck || r.needs_check"
+                         class="p-3.5 space-y-2.5"
+                         :class="r.needs_check ? 'bg-amber-50/70 dark:bg-amber-950/25' : ''">
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" @click="jumpToPage(r.page); $el.closest('.space-y-5')?.scrollIntoView({ behavior: 'smooth', block: 'start' })"
+                                class="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold">
+                                Lihat Foto Hal <span x-text="r.page"></span>
+                            </button>
+                            <div class="flex items-center gap-2">
+                                <template x-if="r.needs_check">
+                                    <button type="button" @click="r.needs_check = false" class="px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-[10px] font-bold">
+                                        <span x-text="r.check_reason || 'Cek ulang'"></span> (OK?)
+                                    </button>
+                                </template>
+                                <template x-if="!r.needs_check">
+                                    <span class="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">OK</span>
+                                </template>
+                                <button type="button" @click="removeRow(rIdx)" class="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-900/30 text-rose-600 text-xs font-bold">Hapus</button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Model / Type</label>
+                            <input type="text" x-model="r.sku" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white font-semibold text-xs">
+                        </div>
+                        <div class="grid grid-cols-12 gap-2">
+                            <div class="col-span-5">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Warna</label>
+                                <input type="text" x-model="r.warna" placeholder="-" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 text-xs">
+                            </div>
+                            <div class="col-span-3">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Size</label>
+                                <input type="text" x-model="r.size" placeholder="-" class="w-full px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono text-slate-800 dark:text-white text-xs">
+                            </div>
+                            <div class="col-span-4">
+                                <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Qty</label>
+                                <input type="number" min="0" x-model.number="r.qty" class="w-full px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-bold text-indigo-700 dark:text-indigo-300 text-xs">
+                            </div>
+                        </div>
+                    </div>
+                </template>
+                <div x-show="rows.length === 0" class="p-6 text-center text-slate-400 text-xs">
+                    Klik <strong>Baca Semua Kertas (AI OCR)</strong> di atas untuk mengekstrak tabel dari foto kertas Anda.
+                </div>
+            </div>
+
+            <!-- Desktop Table View -->
+            <div class="hidden md:block overflow-x-auto max-h-[600px]">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 uppercase font-bold sticky top-0 z-10">
                         <tr>
@@ -269,8 +324,8 @@
         </div>
     </div>
 
-    <!-- Sticky Commit Bar -->
-    <div x-show="rows.length > 0" x-cloak class="fixed bottom-4 left-4 right-4 md:left-72 z-40">
+    <!-- Sticky Commit Bar (terangkat di atas bottom navbar HP) -->
+    <div x-show="rows.length > 0" x-cloak class="fixed bottom-[4.5rem] lg:bottom-4 left-3 right-3 lg:left-72 z-40">
         <div class="max-w-5xl mx-auto bg-slate-900 dark:bg-slate-800 text-white rounded-2xl p-3.5 sm:px-5 shadow-2xl border border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div class="text-xs sm:text-sm">
                 Target: <strong class="text-indigo-300 uppercase" x-text="stockArea"></strong>

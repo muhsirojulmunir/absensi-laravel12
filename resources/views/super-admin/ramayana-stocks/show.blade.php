@@ -147,7 +147,8 @@
             <p style="font-size: 16px; font-weight: bold; margin: 5px 0 0 0;">Per Tanggal : {{ \Carbon\Carbon::parse($filterDate)->format('d-m-Y') }}</p>
         </div>
 
-        <!-- Tabel -->
+        <!-- Tabel (responsive scroll di HP) -->
+        <div class="overflow-x-auto -mx-2 px-2">
         <table id="stock-table" style="width: 100%; border-collapse: collapse; font-size: 14px;">
             <thead>
                 <tr>
@@ -210,6 +211,7 @@
                 </tr>
             </tfoot>
         </table>
+        </div>
     </div>
 
     <!-- Modal Transfer Gudang <-> Display -->
