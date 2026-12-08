@@ -154,13 +154,10 @@
                         <div id="location_wrapper" style="display: {{ $user->role->slug === 'karyawan_ramayana' ? 'block' : 'none' }};" class="animate-fade-in space-y-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 pl-0.5">Lokasi Absen Utama (Khusus Ramayana)</label>
-                                <select name="location_id" id="location_id" 
-                                        class="w-full bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 rounded-xl px-4 py-3 text-sm text-slate-900 dark:text-white outline-none transition-all cursor-pointer">
-                                    <option value="" class="dark:bg-slate-950">Pilih Lokasi Utama</option>
-                                    @foreach($locations as $location)
-                                        <option value="{{ $location->id }}" {{ $user->location_id == $location->id ? 'selected' : '' }} class="dark:bg-slate-950">{{ $location->name }} (Radius: {{ $location->radius }}m)</option>
-                                    @endforeach
-                                </select>
+                                @include('super-admin.users.partials.location-select', [
+                                    'locations'          => $locations,
+                                    'selectedLocationId' => old('location_id', $user->location_id),
+                                ])
                             </div>
 
                             <div class="space-y-2">
@@ -334,6 +331,7 @@
             } else {
                 locationWrapper.style.display = 'none';
                 document.getElementById('location_id').value = '';
+                window.dispatchEvent(new CustomEvent('reset-location-select'));
                 additionalContainer.innerHTML = '';
             }
         });

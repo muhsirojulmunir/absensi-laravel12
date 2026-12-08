@@ -8,9 +8,9 @@
         $birthDateFormatted = null;
         if ($rawBirthDate) {
             try {
-                $birthDateFormatted = \Carbon\Carbon::parse($rawBirthDate)->format('Y-m-d');
+                $birthDateFormatted = \Carbon\Carbon::parse($rawBirthDate)->format('Ymd');
             } catch (\Exception $e) {
-                $birthDateFormatted = substr((string)$rawBirthDate, 0, 10);
+                $birthDateFormatted = str_replace('-', '', substr((string)$rawBirthDate, 0, 10));
             }
         }
 
@@ -152,7 +152,7 @@
                             <span class="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">Auto-Fill</span>
                         </h2>
                         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-                            Cari nama pengguna (misal: <strong>Alexander</strong>), klik untuk otomatis mengisi isian email & password dari tanggal lahir (<strong>Tahun-Bulan-Tanggal</strong>).
+                            Cari nama pengguna (misal: <strong>Alexander</strong>), klik untuk otomatis mengisi isian email &amp; password dari tanggal lahir (<strong>TahunBulanTanggal</strong>).
                         </p>
                     </div>
                 </div>
@@ -245,10 +245,10 @@
                 </div>
                 <div class="md:col-span-4 space-y-1">
                     <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 pl-0.5 flex items-center justify-between">
-                        <span>Isian Password (Tahun-Bulan-Tanggal)</span>
+                        <span>Isian Password (TahunBulanTanggal)</span>
                     </label>
                     <input type="text" x-model="quickPassword" 
-                           placeholder="YYYY-MM-DD (cth: 1995-12-30)"
+                           placeholder="YYYYMMDD (cth: 19951230)"
                            class="w-full px-3.5 py-2.5 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-mono font-bold text-indigo-600 dark:text-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 </div>
                 <div class="md:col-span-3">
@@ -859,7 +859,7 @@ document.addEventListener('alpine:init', () => {
             // Isi otomatis email (prioritaskan email, fallback ke username)
             this.quickEmail = emp.email || emp.username || '';
             
-            // Isi otomatis password dari tanggal lahir (format Tahun-Bulan-Tanggal: YYYY-MM-DD)
+            // Isi otomatis password dari tanggal lahir (format TahunBulanTanggal: YYYYMMDD)
             this.quickPassword = emp.birth_date || '';
             
             this.showUserDropdown = false;
@@ -907,7 +907,7 @@ document.addEventListener('alpine:init', () => {
             } else {
                 this.quickNotification = {
                     type: 'success',
-                    message: `Berhasil menambahkan <strong>${empName}</strong>! Email: <code>${emailVal}</code>, Password: <code>${passVal}</code> (Tahun-Bulan-Tanggal).`
+                    message: `Berhasil menambahkan <strong>${empName}</strong>! Email: <code>${emailVal}</code>, Password: <code>${passVal}</code> (TahunBulanTanggal).`
                 };
             }
         },

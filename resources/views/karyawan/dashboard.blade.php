@@ -838,26 +838,65 @@
                 sedangCariAlamat: false,
 
                 async prosesFotoAbsenManual(event) {
-                    const file = event.target.files && event.target.files[0];
+                    const input = event.target;
+                    const file = input.files && input.files[0];
                     if (!file) return;
 
-                    // Cari nama alamat (jalan/kelurahan/kota) dari koordinat GPS SEBELUM
-                    // menggambar cap ke foto. Dilakukan di sini (bukan sebelum kamera
-                    // dibuka) supaya tidak mengganggu izin "user gesture" yang dibutuhkan
-                    // browser untuk membuka kamera.
+                    let alamat = null;
                     this.sedangCariAlamat = true;
-                    const alamat = await this.ambilAlamatDariGps();
-                    this.sedangCariAlamat = false;
+                    try {
+                        // Cari nama alamat dari GPS dengan batas waktu ketat 3 detik
+                        // agar spinner tidak pernah menggantung di jaringan lambat.
+                        alamat = await this.ambilAlamatDariGps();
+                    } finally {
+                        this.sedangCariAlamat = false;
+                    }
+
+                    const renderToCanvas = (img, cleanupUrl = null) => {
+                        try {
+                            this.manualFotoData = this.capWatermarkAbsenManual(
+                                img,
+                                img.naturalWidth || img.width,
+                                img.naturalHeight || img.height,
+                                alamat
+                            );
+                            this.manualModalTerbuka = true;
+                        } catch (err) {
+                            console.error('Gagal memproses kanvas foto:', err);
+                            Swal.fire('Gagal Memproses Foto', 'Ukuran atau format foto tidak dapat diproses. Coba ambil ulang dengan resolusi kamera lebih kecil.', 'error');
+                        } finally {
+                            if (cleanupUrl) URL.revokeObjectURL(cleanupUrl);
+                            input.value = '';
+                        }
+                    };
+
+                    // Prioritaskan ObjectURL (jauh lebih hemat memori HP daripada base64 10MB+)
+                    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+                        const objectUrl = URL.createObjectURL(file);
+                        const img = new Image();
+                        img.onload = () => renderToCanvas(img, objectUrl);
+                        img.onerror = () => {
+                            URL.revokeObjectURL(objectUrl);
+                            input.value = '';
+                            Swal.fire('Format Foto Tidak Didukung', 'Foto dari kamera gagal dimuat (misal format HEIC). Ubah format kamera HP ke JPEG/JPG atau coba ambil ulang.', 'warning');
+                        };
+                        img.src = objectUrl;
+                        return;
+                    }
 
                     const reader = new FileReader();
                     reader.onload = (e) => {
                         const img = new Image();
-                        img.onload = () => {
-                            this.manualFotoData = this.capWatermarkAbsenManual(img, img.naturalWidth || img.width, img.naturalHeight || img.height, alamat);
-                            this.manualModalTerbuka = true;
-                            event.target.value = ''; // reset agar bisa dipotret ulang
+                        img.onload = () => renderToCanvas(img);
+                        img.onerror = () => {
+                            input.value = '';
+                            Swal.fire('Format Foto Tidak Didukung', 'Foto gagal dimuat. Silakan ambil ulang.', 'warning');
                         };
                         img.src = e.target.result;
+                    };
+                    reader.onerror = () => {
+                        input.value = '';
+                        Swal.fire('Gagal Membaca Foto', 'Tidak dapat membaca file foto dari perangkat. Silakan coba lagi.', 'error');
                     };
                     reader.readAsDataURL(file);
                 },
@@ -865,22 +904,21 @@
                 /**
                  * Ubah koordinat GPS jadi nama lokasi yang bisa dibaca (mis. "Jl. Raya
                  * Gubeng, Surabaya"), memakai layanan reverse-geocoding gratis OpenStreetMap
-                 * Nominatim (tanpa perlu API key). Kalau gagal/timeout/GPS tidak tersedia,
-                 * kembalikan null — capWatermarkAbsenManual() akan otomatis memakai
-                 * koordinat angka sebagai cadangan supaya foto tetap bisa diproses.
+                 * Nominatim (tanpa perlu API key). Timeout 3 detik mencakup seluruh
+                 * request + pembacaan JSON agar spinner tidak pernah macet saat jaringan
+                 * dalam gedung lambat.
                  */
                 async ambilAlamatDariGps() {
                     if (this.userLat === null || this.userLong === null) {
                         return null;
                     }
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 3000);
                     try {
-                        const controller = new AbortController();
-                        const timeoutId = setTimeout(() => controller.abort(), 6000);
                         const resp = await fetch(
                             `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${this.userLat}&lon=${this.userLong}&zoom=17&addressdetails=1`,
                             { signal: controller.signal, headers: { 'Accept-Language': 'id' } }
                         );
-                        clearTimeout(timeoutId);
                         if (!resp.ok) return null;
 
                         const data = await resp.json();
@@ -896,6 +934,8 @@
                     } catch (e) {
                         console.warn('Gagal mengambil nama lokasi dari GPS, memakai koordinat sebagai cadangan:', e);
                         return null;
+                    } finally {
+                        clearTimeout(timeoutId);
                     }
                 },
 
@@ -1067,8 +1107,12 @@
                             ? "{{ route(Auth::user()->role->slug . '.attendance.store') }}"
                             : "{{ route(Auth::user()->role->slug . '.attendance.checkout') }}";
 
+                        const uploadController = new AbortController();
+                        const uploadTimeoutId = setTimeout(() => uploadController.abort(), 25000);
+
                         fetch(url, {
                             method: 'POST',
+                            signal: uploadController.signal,
                             headers: {
                                 'X-CSRF-TOKEN': '{{ csrf_token() }}',
                                 'Accept': 'application/json'
@@ -1107,9 +1151,13 @@
                             })
                             .catch(err => {
                                 console.error("Submit error:", err);
-                                Swal.fire('Error Detail', 'Gagal: ' + err.message, 'error');
+                                const msg = err.name === 'AbortError'
+                                    ? 'Koneksi internet terlalu lambat/terputus saat mengirim foto. Silakan coba lagi.'
+                                    : ('Gagal: ' + err.message);
+                                Swal.fire('Gagal Mengirim Absen', msg, 'error');
                             })
                             .finally(() => {
+                                clearTimeout(uploadTimeoutId);
                                 this.isSubmitting = false;
                                 this.manualFotoData = '';
                                 this.manualTipe = null;

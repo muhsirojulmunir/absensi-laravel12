@@ -240,12 +240,12 @@ class UserController extends Controller
                 ->first();
 
             if ($user) {
-                // Jika password kosong, otomatis gunakan tanggal lahir format Tahun-Bulan-Tanggal (Y-m-d)
+                // Jika password kosong, otomatis gunakan tanggal lahir format TahunBulanTanggal (Ymd, tanpa tanda hubung)
                 if (empty($password) && !empty($user->birth_date)) {
                     try {
-                        $password = \Carbon\Carbon::parse($user->birth_date)->format('Y-m-d');
+                        $password = \Carbon\Carbon::parse($user->birth_date)->format('Ymd');
                     } catch (\Exception $e) {
-                        $password = substr((string)$user->birth_date, 0, 10);
+                        $password = str_replace('-', '', substr((string)$user->birth_date, 0, 10));
                     }
                 }
 
