@@ -8,7 +8,7 @@
 
 <div class="space-y-6" x-data="{
     search: '',
-    areaFilter: 'all',
+    areaFilter: 'counter',
     showTransferModal: false,
     transferSku: '',
     transferWarna: '',
@@ -82,18 +82,22 @@
         'showLocation' => false
     ])
 
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/60 rounded-2xl p-4 shadow-sm">
-            <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Stok Display</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Display Counter</p>
             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
         </div>
         <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-4 shadow-sm">
-            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Stok Gudang</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Gudang Counter</p>
             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
         </div>
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
-            <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Total Persediaan</p>
+        <div class="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Total Riil Counter</p>
             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
+        </div>
+        <div class="bg-slate-50 dark:bg-slate-800/70 border border-slate-300 dark:border-slate-700 rounded-2xl p-4 shadow-sm">
+            <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">Stok Internal Record (Ref)</p>
+            <p class="text-2xl font-black text-slate-700 dark:text-white mt-1">{{ number_format($totalRecord ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">ITEMS</span></p>
         </div>
     </div>
 
@@ -123,10 +127,12 @@
             @if($filterDate !== \Carbon\Carbon::today()->toDateString())
                 <a href="{{ route('super-admin.ramayana-stocks.show', $user->id) }}" class="ml-2 text-blue-500 hover:text-blue-700 font-semibold underline">Reset ke Hari Ini</a>
             @endif
-            <div class="ml-auto flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
-                <button type="button" @click="areaFilter = 'all'" :class="areaFilter === 'all' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Semua</button>
+            <div class="ml-auto flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
+                <button type="button" @click="areaFilter = 'counter'" :class="areaFilter === 'counter' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Counter (D+G)</button>
                 <button type="button" @click="areaFilter = 'display'" :class="areaFilter === 'display' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Display</button>
                 <button type="button" @click="areaFilter = 'gudang'" :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Gudang</button>
+                <button type="button" @click="areaFilter = 'record'" :class="areaFilter === 'record' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Stok Record (Ref)</button>
+                <button type="button" @click="areaFilter = 'all'" :class="areaFilter === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Semua</button>
             </div>
         </div>
     </div>
@@ -153,7 +159,7 @@
                     <th onclick="sortTable('qty')" style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: center; font-weight: bold; cursor: pointer; user-select: none;">
                         Total Quantity <span id="sort-qty-icon" style="font-size: 11px; margin-left: 4px; opacity: 0.8;">⇅</span>
                     </th>
-                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: left; font-weight: bold;">Display / Gudang</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 22%; text-align: left; font-weight: bold;">Display / Gudang / Record</th>
                 </tr>
             </thead>
             <tbody>
@@ -163,11 +169,12 @@
                     $isEven = $rowNo % 2 === 0;
                     $dQty = (int) ($stock['display_qty'] ?? $stock['qty'] ?? 0);
                     $gQty = (int) ($stock['gudang_qty'] ?? 0);
+                    $rQty = (int) ($stock['record_qty'] ?? 0);
                     $hay = strtolower(($stock['sku'] ?? '') . ' ' . ($stock['warna'] ?? '') . ' ' . ($stock['kode_barang'] ?? ''));
                 @endphp
-                <tr x-show="(search === '' || {{ Illuminate\Support\Js::from($hay) }}.includes(search.toLowerCase())) && (areaFilter === 'all' || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0))"
+                <tr x-show="(search === '' || {{ Illuminate\Support\Js::from($hay) }}.includes(search.toLowerCase())) && (areaFilter === 'all' || (areaFilter === 'counter' && ({{ $dQty }} != 0 || {{ $gQty }} != 0)) || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0) || (areaFilter === 'record' && {{ $rQty }} != 0))"
                     data-orig-index="{{ $rowNo - 1 }}"
-                    data-name="{{ strtolower($stock['sku'] ?? '') }}@if(!empty($stock['warna'])) [{{ strtolower($stock['warna']) }}]@endif@if(!empty($stock['size'])) {{ strtolower($stock['size']) }}@endif"
+                    data-name="{{ strtolower($stock['sku'] ?? '') }}@if(!empty($stock['warna'])) [{{ strtolower($stock['warna']) }}]@endif @if(!empty($stock['size'])) {{ strtolower($stock['size']) }}@endif"
                     data-qty="{{ $stock['qty'] }}"
                     style="background-color: {{ $isEven ? '#eef2ff' : '#ffffff' }};">
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; color: #666;">{{ $rowNo++ }}</td>
@@ -176,12 +183,14 @@
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; font-weight: bold; color: {{ $stock['qty'] < 0 ? '#dc2626' : ($stock['qty'] == 0 ? '#d97706' : '#059669') }};">{{ number_format($stock['qty'], 2, '.', '') }} {{ $stock['satuan'] }}</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; font-size: 12px;">
                         <div class="flex items-center justify-between gap-2">
-                            <span><strong>D:</strong> {{ $dQty }} | <strong>G:</strong> {{ $gQty }}</span>
+                            <span><strong>D:</strong> {{ $dQty }} | <strong>G:</strong> {{ $gQty }} @if($rQty != 0) | <span style="color:#475569;"><strong>Rec:</strong> {{ $rQty }}</span>@endif</span>
+                            @if($dQty > 0 || $gQty > 0)
                             <button type="button"
                                 @click="openTransfer({{ Illuminate\Support\Js::from($stock['sku']) }}, {{ Illuminate\Support\Js::from($stock['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) ($stock['size'] ?? '')) }}, {{ Illuminate\Support\Js::from($stock['satuan'] ?? 'PSG') }}, {{ $gQty }})"
                                 class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold">
                                 Pindah
                             </button>
+                            @endif
                         </div>
                     </td>
                 </tr>

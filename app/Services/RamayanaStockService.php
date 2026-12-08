@@ -15,6 +15,7 @@ class RamayanaStockService
 {
     public const AREA_DISPLAY = 'display';
     public const AREA_GUDANG  = 'gudang';
+    public const AREA_RECORD  = 'record';
 
     public const IN_TYPES  = ['stock_in', 'incoming', 'transfer_in', 'adjustment_in'];
     public const OUT_TYPES = ['sale', 'transfer_out', 'adjustment_out'];
@@ -150,14 +151,15 @@ class RamayanaStockService
 
         $rows = $query->selectRaw("
                 sku,
-                IFNULL(NULLIF(TRIM(warna), ''), '') as warna,
-                IFNULL(NULLIF(TRIM(size), ''), '') as size,
+                IFNULL(NULLIF(TRIM(warna), ''), '') as clean_warna,
+                IFNULL(NULLIF(TRIM(size), ''), '') as clean_size,
                 MAX(kode_barang) as kode_barang,
                 MAX(IFNULL(NULLIF(TRIM(satuan), ''), 'PSG')) as satuan,
                 SUM(CASE WHEN IFNULL(stock_area, 'display') = 'display' THEN (CASE WHEN type IN ({$inTypesSql}) THEN qty WHEN type IN ({$outTypesSql}) THEN -qty ELSE 0 END) ELSE 0 END) as display_qty,
-                SUM(CASE WHEN stock_area = 'gudang' THEN (CASE WHEN type IN ({$inTypesSql}) THEN qty WHEN type IN ({$outTypesSql}) THEN -qty ELSE 0 END) ELSE 0 END) as gudang_qty
+                SUM(CASE WHEN stock_area = 'gudang' THEN (CASE WHEN type IN ({$inTypesSql}) THEN qty WHEN type IN ({$outTypesSql}) THEN -qty ELSE 0 END) ELSE 0 END) as gudang_qty,
+                SUM(CASE WHEN stock_area = 'record' THEN (CASE WHEN type IN ({$inTypesSql}) THEN qty WHEN type IN ({$outTypesSql}) THEN -qty ELSE 0 END) ELSE 0 END) as record_qty
             ")
-            ->groupBy('sku', DB::raw("IFNULL(NULLIF(TRIM(warna), ''), '')"), DB::raw("IFNULL(NULLIF(TRIM(size), ''), '')"))
+            ->groupByRaw('sku, clean_warna, clean_size')
             ->orderBy('sku')
             ->get();
 
@@ -165,19 +167,21 @@ class RamayanaStockService
         $groupedCards      = [];
         $totalDisplay      = 0;
         $totalGudang       = 0;
+        $totalRecord       = 0;
         $uniqueSkus        = [];
 
         foreach ($rows as $r) {
             $disp = (int) $r->display_qty;
             $gud  = (int) $r->gudang_qty;
+            $rec  = (int) ($r->record_qty ?? 0);
             $tot  = $disp + $gud;
-            if ($disp === 0 && $gud === 0) {
+            if ($disp === 0 && $gud === 0 && $rec === 0) {
                 continue;
             }
 
             $sku    = self::cleanText($r->sku);
-            $warna  = self::cleanText($r->warna);
-            $size   = self::cleanText($r->size);
+            $warna  = self::cleanText($r->clean_warna);
+            $size   = self::cleanText($r->clean_size);
             $satuan = $r->satuan ?: 'PSG';
 
             $flatStocks[] = [
@@ -188,6 +192,7 @@ class RamayanaStockService
                 'satuan'      => $satuan,
                 'display_qty' => $disp,
                 'gudang_qty'  => $gud,
+                'record_qty'  => $rec,
                 'qty'         => $tot,
             ];
 
@@ -200,6 +205,7 @@ class RamayanaStockService
                     'satuan'        => $satuan,
                     'total_display' => 0,
                     'total_gudang'  => 0,
+                    'total_record'  => 0,
                     'total_stock'   => 0,
                     'sizes'         => [],
                 ];
@@ -208,17 +214,22 @@ class RamayanaStockService
             $groupedCards[$cardKey]['sizes'][$size] = [
                 'display_qty' => $disp,
                 'gudang_qty'  => $gud,
+                'record_qty'  => $rec,
                 'qty'         => $tot,
                 'satuan'      => $satuan,
                 'kode'        => $r->kode_barang,
             ];
             $groupedCards[$cardKey]['total_display'] += $disp;
             $groupedCards[$cardKey]['total_gudang']  += $gud;
+            $groupedCards[$cardKey]['total_record']  += $rec;
             $groupedCards[$cardKey]['total_stock']   += $tot;
 
             $totalDisplay += $disp;
             $totalGudang  += $gud;
-            $uniqueSkus[strtolower($sku . '|' . $warna)] = true;
+            $totalRecord  += $rec;
+            if ($disp !== 0 || $gud !== 0) {
+                $uniqueSkus[strtolower($sku . '|' . $warna)] = true;
+            }
         }
 
         foreach ($groupedCards as &$group) {
@@ -231,9 +242,10 @@ class RamayanaStockService
             'grouped_stocks'    => array_values($groupedCards),
             'total_display'     => $totalDisplay,
             'total_gudang'      => $totalGudang,
+            'total_record'      => $totalRecord,
             'total_overall'     => $totalDisplay + $totalGudang,
             'unique_sku_count'  => count($uniqueSkus),
-            'all_products'      => collect($flatStocks)->map(fn($s) => $s['sku'] . ($s['warna'] !== '' ? " ({$s['warna']})" : ''))->unique()->sort()->values()->all(),
+            'all_products'      => collect($flatStocks)->filter(fn($s) => ($s['display_qty'] ?? 0) !== 0 || ($s['gudang_qty'] ?? 0) !== 0)->map(fn($s) => $s['sku'] . ($s['warna'] !== '' ? " ({$s['warna']})" : ''))->unique()->sort()->values()->all(),
         ];
     }
 
@@ -245,6 +257,7 @@ class RamayanaStockService
         $breakdown = self::getStoreStockBreakdown($user->location_id, $user->id);
 
         return collect($breakdown['flat_stocks'])
+            ->filter(fn($item) => ($item['display_qty'] ?? 0) > 0 || ($item['gudang_qty'] ?? 0) > 0)
             ->map(fn($item) => (object) [
                 'sku'         => $item['sku'],
                 'warna'       => $item['warna'],
@@ -305,17 +318,18 @@ class RamayanaStockService
             ->selectRaw("
                 COALESCE(si.location_id, u.location_id, si.user_id) as loc_key,
                 si.sku,
-                IFNULL(NULLIF(TRIM(si.warna), ''), '') as warna,
-                IFNULL(NULLIF(TRIM(si.size), ''), '') as size,
+                IFNULL(NULLIF(TRIM(si.warna), ''), '') as clean_warna,
+                IFNULL(NULLIF(TRIM(si.size), ''), '') as clean_size,
                 SUM(CASE WHEN IFNULL(si.stock_area, 'display') = 'display' THEN (CASE WHEN si.type IN ({$inTypesSql}) THEN si.qty WHEN si.type IN ({$outTypesSql}) THEN -si.qty ELSE 0 END) ELSE 0 END) as display_qty,
-                SUM(CASE WHEN si.stock_area = 'gudang' THEN (CASE WHEN si.type IN ({$inTypesSql}) THEN si.qty WHEN si.type IN ({$outTypesSql}) THEN -si.qty ELSE 0 END) ELSE 0 END) as gudang_qty
+                SUM(CASE WHEN si.stock_area = 'gudang' THEN (CASE WHEN si.type IN ({$inTypesSql}) THEN si.qty WHEN si.type IN ({$outTypesSql}) THEN -si.qty ELSE 0 END) ELSE 0 END) as gudang_qty,
+                SUM(CASE WHEN si.stock_area = 'record' THEN (CASE WHEN si.type IN ({$inTypesSql}) THEN si.qty WHEN si.type IN ({$outTypesSql}) THEN -si.qty ELSE 0 END) ELSE 0 END) as record_qty
             ")
             ->where('si.date', '<=', $filterDate)
-            ->groupBy('loc_key', 'si.sku', DB::raw("IFNULL(NULLIF(TRIM(si.warna), ''), '')"), DB::raw("IFNULL(NULLIF(TRIM(si.size), ''), '')"));
+            ->groupByRaw('loc_key, si.sku, clean_warna, clean_size');
 
         $aggByLocKey = DB::query()->fromSub($inner, 't')
-            ->selectRaw('loc_key, SUM(display_qty) as display_stock, SUM(gudang_qty) as gudang_stock, SUM(display_qty + gudang_qty) as total_stock, COUNT(*) as total_sku')
-            ->whereRaw('(display_qty != 0 OR gudang_qty != 0)')
+            ->selectRaw('loc_key, SUM(display_qty) as display_stock, SUM(gudang_qty) as gudang_stock, SUM(record_qty) as record_stock, SUM(display_qty + gudang_qty) as total_stock, SUM(CASE WHEN display_qty != 0 OR gudang_qty != 0 THEN 1 ELSE 0 END) as total_sku')
+            ->whereRaw('(display_qty != 0 OR gudang_qty != 0 OR record_qty != 0)')
             ->groupBy('loc_key')
             ->get()
             ->keyBy('loc_key');
@@ -328,6 +342,7 @@ class RamayanaStockService
         $counterStats      = [];
         $totalDisplay      = 0;
         $totalGudang       = 0;
+        $totalRecord       = 0;
         $totalOverallStock = 0;
         $seenLocations     = [];
 
@@ -337,6 +352,7 @@ class RamayanaStockService
 
             $disp = (int) ($agg->display_stock ?? 0);
             $gud  = (int) ($agg->gudang_stock ?? 0);
+            $rec  = (int) ($agg->record_stock ?? 0);
             $tot  = (int) ($agg->total_stock ?? 0);
 
             $counterStats[] = [
@@ -346,6 +362,7 @@ class RamayanaStockService
                 'location'      => $u->location->name ?? 'Belum Ada Lokasi',
                 'display_stock' => $disp,
                 'gudang_stock'  => $gud,
+                'record_stock'  => $rec,
                 'total_stock'   => $tot,
                 'total_sku'     => (int) ($agg->total_sku ?? 0),
                 'pending_count' => $u->location_id ? (int) ($pendingCountsByLoc[$u->location_id] ?? 0) : 0,
@@ -356,6 +373,7 @@ class RamayanaStockService
                 $seenLocations[$uniqueLocKey] = true;
                 $totalDisplay      += $disp;
                 $totalGudang       += $gud;
+                $totalRecord       += $rec;
                 $totalOverallStock += $tot;
             }
         }
@@ -366,6 +384,7 @@ class RamayanaStockService
             'counterStats'      => $counterStats,
             'totalDisplay'      => $totalDisplay,
             'totalGudang'       => $totalGudang,
+            'totalRecord'       => $totalRecord,
             'totalOverallStock' => $totalOverallStock,
         ];
     }

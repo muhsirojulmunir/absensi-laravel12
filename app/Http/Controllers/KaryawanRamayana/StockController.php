@@ -16,11 +16,12 @@ class StockController extends Controller
     public function index(Request $request)
     {
         $user = Auth::user();
-        $breakdown = RamayanaStockService::getStoreBreakdown($user->location_id, $user->id);
+        $breakdown = RamayanaStockService::getStoreStockBreakdown($user->location_id, $user->id);
 
         $groupedStocks     = $breakdown['grouped_stocks'];
         $totalDisplayStock = $breakdown['total_display'];
         $totalGudangStock  = $breakdown['total_gudang'];
+        $totalRecordStock  = $breakdown['total_record'];
         $totalOverallStock = $breakdown['total_overall'];
 
         $pendingReconciliations = StockReconciliation::query()
@@ -35,6 +36,7 @@ class StockController extends Controller
             'groupedStocks',
             'totalDisplayStock',
             'totalGudangStock',
+            'totalRecordStock',
             'totalOverallStock',
             'pendingReconciliations',
             'user'

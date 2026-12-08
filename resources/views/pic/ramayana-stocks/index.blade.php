@@ -92,14 +92,18 @@
                                         <p x-show="!locSelectedId" class="-mt-3 mb-4 text-xs text-amber-600 dark:text-amber-400">Silakan pilih counter dari daftar sebelum upload.</p>
 
                                         <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">2. Area Stok Tujuan</label>
-                                        <div class="grid grid-cols-2 gap-2 mb-4">
+                                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4">
+                                            <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-slate-500">
+                                                <input type="radio" name="import_stock_area" value="record" checked class="text-slate-700 focus:ring-slate-500">
+                                                <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Internal Record (Ref)</span>
+                                            </label>
                                             <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-indigo-500">
-                                                <input type="radio" name="import_stock_area" value="display" checked class="text-indigo-600 focus:ring-indigo-500">
+                                                <input type="radio" name="import_stock_area" value="display" class="text-indigo-600 focus:ring-indigo-500">
                                                 <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Display / Counter</span>
                                             </label>
                                             <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-amber-500">
                                                 <input type="radio" name="import_stock_area" value="gudang" class="text-amber-600 focus:ring-amber-500">
-                                                <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Gudang</span>
+                                                <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Gudang Counter</span>
                                             </label>
                                         </div>
 
@@ -196,40 +200,39 @@
         </div>
 
     <!-- Stats -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mt-6">
         <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #2563eb, #4f46e5);">
             <div>
                 <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-blue-100">Total Counter</p>
-                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ count($counterStats) }} <span class="text-sm opacity-80 font-medium">Counter</span></p>
-            </div>
-            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                <p class="text-2xl font-black drop-shadow-md">{{ count($counterStats) }} <span class="text-xs opacity-80 font-medium">Counter</span></p>
             </div>
         </div>
 
         <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #0284c7, #0369a1);">
             <div>
-                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-sky-100">Stok Display</p>
-                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">PSG</span></p>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-sky-100">Display Counter</p>
+                <p class="text-2xl font-black drop-shadow-md">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-xs opacity-80 font-medium">PSG</span></p>
             </div>
-            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner font-black text-sm">D</div>
         </div>
 
         <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #d97706, #b45309);">
             <div>
-                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-amber-100">Stok Gudang</p>
-                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">PSG</span></p>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-amber-100">Gudang Counter</p>
+                <p class="text-2xl font-black drop-shadow-md">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-xs opacity-80 font-medium">PSG</span></p>
             </div>
-            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner font-black text-sm">G</div>
         </div>
-        
-        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #c026d3, #7e22ce); box-shadow: 0 10px 15px -3px rgba(126, 34, 206, 0.3);">
+
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #059669, #047857);">
             <div>
-                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-fuchsia-100">Total Keseluruhan</p>
-                <p class="text-2xl sm:text-3xl font-black drop-shadow-md">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-sm opacity-80 font-medium">ITEMS</span></p>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-emerald-100">Total Riil Counter</p>
+                <p class="text-2xl font-black drop-shadow-md">{{ number_format($totalOverallStock, 0, ',', '.') }} <span class="text-xs opacity-80 font-medium">PSG</span></p>
             </div>
-            <div class="w-11 h-11 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center shadow-inner">
-                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+        </div>
+
+        <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" style="background: linear-gradient(135deg, #475569, #334155);">
+            <div>
+                <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-slate-200">Internal Record (Ref)</p>
+                <p class="text-2xl font-black drop-shadow-md">{{ number_format($totalRecord ?? 0, 0, ',', '.') }} <span class="text-xs opacity-80 font-medium">ITEMS</span></p>
             </div>
         </div>
     </div>
@@ -246,7 +249,8 @@
                         <th class="p-4 text-center">Jumlah SKU</th>
                         <th class="p-4 text-center">Display</th>
                         <th class="p-4 text-center">Gudang</th>
-                        <th class="p-4 text-center">Total Stok</th>
+                        <th class="p-4 text-center">Total Counter</th>
+                        <th class="p-4 text-center">Stok Record (Ref)</th>
                         <th class="p-4 text-center">Terakhir Import Excel</th>
                         <th class="p-4 text-center">Aksi</th>
                     </tr>
@@ -298,7 +302,12 @@
                                 @if($counter['total_stock'] == 0) bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400
                                 @else bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400
                                 @endif">
-                                {{ abs($counter['total_stock']) }} ITEMS
+                                {{ number_format($counter['total_stock'], 0, ',', '.') }} PSG
+                            </span>
+                        </td>
+                        <td class="p-4 text-center">
+                            <span class="inline-flex items-center justify-center min-w-[48px] px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                {{ number_format($counter['record_stock'] ?? 0, 0, ',', '.') }}
                             </span>
                         </td>
                         <td class="p-4 text-center">

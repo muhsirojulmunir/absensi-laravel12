@@ -26,6 +26,7 @@ class RamayanaStockController extends Controller
         $counterStats      = $summary['counterStats'];
         $totalDisplay      = $summary['totalDisplay'];
         $totalGudang       = $summary['totalGudang'];
+        $totalRecord       = $summary['totalRecord'];
         $totalOverallStock = $summary['totalOverallStock'];
 
         $locations = Location::all();
@@ -45,7 +46,7 @@ class RamayanaStockController extends Controller
             ->get();
 
         return view('pic.ramayana-stocks.index', compact(
-            'counterStats', 'search', 'totalDisplay', 'totalGudang', 'totalOverallStock',
+            'counterStats', 'search', 'totalDisplay', 'totalGudang', 'totalRecord', 'totalOverallStock',
             'locations', 'filterDate', 'importTimestamps', 'pendingReconciliations'
         ));
     }
@@ -56,10 +57,11 @@ class RamayanaStockController extends Controller
         $search = $request->query('search', '');
         $filterDate = $request->query('date', Carbon::today()->toDateString());
 
-        $breakdown = RamayanaStockService::getStoreBreakdown($user->location_id, $user->id, $filterDate, $search);
+        $breakdown = RamayanaStockService::getStoreStockBreakdown($user->location_id, $user->id, $filterDate, $search);
         $flatStocks        = $breakdown['flat_stocks'];
         $totalDisplay      = $breakdown['total_display'];
         $totalGudang       = $breakdown['total_gudang'];
+        $totalRecord       = $breakdown['total_record'];
         $totalOverallStock = $breakdown['total_overall'];
         $uniqueSkuCount    = $breakdown['unique_sku_count'];
         $allProducts       = $breakdown['all_products'];
@@ -73,7 +75,7 @@ class RamayanaStockController extends Controller
             ->get();
 
         return view('pic.ramayana-stocks.show', compact(
-            'user', 'flatStocks', 'search', 'totalDisplay', 'totalGudang',
+            'user', 'flatStocks', 'search', 'totalDisplay', 'totalGudang', 'totalRecord',
             'uniqueSkuCount', 'totalOverallStock', 'allProducts', 'filterDate', 'pendingReconciliations'
         ));
     }
@@ -142,30 +144,39 @@ class RamayanaStockController extends Controller
             $now = now();
 
             $importMode = $request->input('import_mode', 'add'); // 'add' or 'replace'
+            $importArea = in_array($request->input('import_stock_area'), ['display', 'gudang', 'record'], true)
+                ? $request->input('import_stock_area')
+                : 'record';
 
             if ($importMode === 'replace') {
                 SalesInput::where('user_id', $userId)
-                    ->whereIn('type', ['stock_in', 'incoming'])
+                    ->whereIn('type', ['stock_in', 'incoming', 'adjustment_in', 'adjustment_out'])
+                    ->where('stock_area', $importArea)
                     ->delete();
 
-                IncomingStock::where('user_id', $userId)->delete();
+                IncomingStock::where('user_id', $userId)
+                    ->where('stock_area', $importArea)
+                    ->delete();
 
                 // PENTING: Data penjualan (sale) TIDAK dihapus — itu data krusial!
-                // Kompensasi per kode_barang + size agar net stock = angka Excel.
-                $existingSales = SalesInput::select(
+                // Kompensasi per kode_barang + size hanya bila mengganti area display.
+                $existingSales = $importArea === 'display'
+                    ? SalesInput::select(
                         'kode_barang',
                         'size',
                         DB::raw('SUM(qty) as total_out')
                     )
                     ->where('user_id', $userId)
                     ->where('type', 'sale')
+                    ->where('stock_area', 'display')
                     ->whereNotNull('kode_barang')
                     ->where('kode_barang', '!=', '')
                     ->groupBy('kode_barang', 'size')
                     ->get()
                     ->keyBy(function ($row) {
                         return $row->kode_barang . '|' . ($row->size ?? '');
-                    });
+                    })
+                    : collect();
             } else {
                 $existingSales = collect();
             }
@@ -296,7 +307,7 @@ class RamayanaStockController extends Controller
                     'user_id'     => $userId,
                     'location_id' => $request->import_location_id,
                     'type'        => $insertType,
-                    'stock_area'  => in_array($request->input('import_stock_area'), ['display', 'gudang'], true) ? $request->input('import_stock_area') : 'display',
+                    'stock_area'  => $importArea,
                     'date'        => $now->toDateString(),
                     'sku'         => $sku,
                     'kode_barang' => $kodeBarang,

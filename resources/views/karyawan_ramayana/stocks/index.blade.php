@@ -3,7 +3,7 @@
 @section('content')
 <div class="space-y-6" x-data="{
     search: '',
-    areaFilter: 'all',
+    areaFilter: 'counter',
     showTransferModal: false,
     transferSku: '',
     transferWarna: '',
@@ -100,16 +100,21 @@
             <input type="text" x-model="search" placeholder="Cari model sepatu, warna, atau kode barang..."
                 class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-xl px-4 py-2.5 text-sm font-medium focus:ring-2 focus:ring-indigo-500">
         </div>
-        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
-            <button type="button" @click="areaFilter = 'all'"
-                :class="areaFilter === 'all' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Semua</button>
+        <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl shrink-0">
+            <button type="button" @click="areaFilter = 'counter'"
+                :class="areaFilter === 'counter' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Counter (D+G)</button>
             <button type="button" @click="areaFilter = 'display'"
                 :class="areaFilter === 'display' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Display</button>
             <button type="button" @click="areaFilter = 'gudang'"
                 :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Gudang</button>
+            @if(($totalRecordStock ?? 0) != 0)
+            <button type="button" @click="areaFilter = 'record'"
+                :class="areaFilter === 'record' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Stok Record ({{ number_format($totalRecordStock, 0, ',', '.') }})</button>
+            @endif
         </div>
     </div>
 
@@ -119,9 +124,10 @@
             @php
                 $displayQty = (int) ($item['total_display'] ?? 0);
                 $gudangQty  = (int) ($item['total_gudang'] ?? 0);
+                $recordQty  = (int) ($item['total_record'] ?? 0);
                 $searchHaystack = strtolower(($item['sku'] ?? '') . ' ' . ($item['warna'] ?? '') . ' ' . ($item['kode_barang'] ?? ''));
             @endphp
-            <div x-show="(search === '' || {{ Illuminate\Support\Js::from($searchHaystack) }}.includes(search.toLowerCase())) && (areaFilter === 'all' || (areaFilter === 'display' && {{ $displayQty }} > 0) || (areaFilter === 'gudang' && {{ $gudangQty }} > 0))"
+            <div x-show="(search === '' || {{ Illuminate\Support\Js::from($searchHaystack) }}.includes(search.toLowerCase())) && ((areaFilter === 'counter' && ({{ $displayQty }} != 0 || {{ $gudangQty }} != 0)) || (areaFilter === 'display' && {{ $displayQty }} > 0) || (areaFilter === 'gudang' && {{ $gudangQty }} > 0) || (areaFilter === 'record' && {{ $recordQty }} != 0))"
                  class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col justify-between gap-3">
                 <div class="flex items-start justify-between gap-3">
                     <div>
@@ -144,6 +150,11 @@
                         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
                             Gudang: {{ $gudangQty }}
                         </div>
+                        @if($recordQty != 0)
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
+                            Record: {{ $recordQty }}
+                        </div>
+                        @endif
                     </div>
                 </div>
 
@@ -153,9 +164,10 @@
                         @php
                             $dQty = (int) ($detail['display_qty'] ?? 0);
                             $gQty = (int) ($detail['gudang_qty'] ?? 0);
+                            $rQty = (int) ($detail['record_qty'] ?? 0);
                         @endphp
                         <button type="button"
-                            x-show="areaFilter === 'all' || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0)"
+                            x-show="(areaFilter === 'counter' && ({{ $dQty }} != 0 || {{ $gQty }} != 0)) || (areaFilter === 'display' && {{ $dQty }} > 0) || (areaFilter === 'gudang' && {{ $gQty }} > 0) || (areaFilter === 'record' && {{ $rQty }} != 0)"
                             @click="openTransfer({{ Illuminate\Support\Js::from($item['sku']) }}, {{ Illuminate\Support\Js::from($item['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) $size) }}, {{ Illuminate\Support\Js::from($detail['satuan'] ?? 'PSG') }}, {{ $gQty }}, {{ $dQty }})"
                             title="Klik untuk pindah Gudang ↔ Display"
                             class="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-indigo-400 text-left transition-colors">
