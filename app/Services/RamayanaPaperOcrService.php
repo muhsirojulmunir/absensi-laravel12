@@ -89,7 +89,10 @@ ATURAN SANGAT PENTING:
 {$knownSkusHint}
 PROMPT;
 
-        $response = Http::timeout(50)
+        @set_time_limit(120);
+
+        $response = Http::connectTimeout(15)
+            ->timeout(110)
             ->withoutVerifying()
             ->withHeaders(['Content-Type' => 'application/json'])
             ->post("{$this->apiUrl}?key={$this->apiKey}", [
