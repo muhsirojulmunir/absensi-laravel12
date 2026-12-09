@@ -50,6 +50,7 @@ ATURAN SANGAT PENTING:
    - "period": contoh "NOVEMBER 2026"
 2. Di dalam tabel, setiap kelompok produk punya:
    - Sub-baris header angka ukuran sepatu di kolom SISA STOK NOMER SEPATU (misalnya: 31 | 32 | 33 atau 34 | 35 | 36 | 37 atau 38 | 39 | 40 | 41 | 42 | 43), diikuti 1 atau beberapa baris warna di bawahnya (misalnya warna "Htm/Pth", "Htm/Htm", "Pth/Khaki").
+   - ATURAN HEADER UKURAN (SANGAT PENTING): Setiap baris warna WAJIB membaca nomor ukuran HANYA dari sub-baris header ukuran TERDEKAT DI ATASNYA — JANGAN PERNAH mengambil ukuran dari sub-baris header produk di bawahnya! Contoh: di atas BlackHawk (M) 0325 (Htm/Pth & Htm/Htm) tertulis header 34 | 35 | 36 | 37, maka kedua warna itu HANYA boleh memakai ukuran dari 34..37 (jangan sampai terbaca 41..44 dari Blanco di bawahnya).
    - Untuk SETIAP baris warna, kembalikan object terpisah di array "rows" berisi:
      * "model": teks kolom MODEL/TYPE (jika MODEL/TYPE kosong karena masih lanjutan warna dari baris di atasnya, warisi nama MODEL/TYPE dari baris induk di atasnya! Misal Blanco (L) 0726 punya 2 baris warna: Pth/Khaki & Htm/Pth). Catatan: kode 4 digit di belakang nama model (misal 0325, 0725, 0726, 1126, 0624) adalah format MMYY (bulan 01-12 + tahun 21-26), jadi baca teliti angkanya (contoh: 0725 bukan 0705).
      * "warna": teks kolom WARNA (misal "Htm/Pth", "Htm/Htm"). Kosongkan "" jika memang tidak ada warna.
