@@ -13,7 +13,7 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with(['role', 'division'])
+        $query = User::with(['role', 'division', 'location'])
                      ->where('username', '!=', 'superadmin')
                      ->orderBy('role_id', 'asc')
                      ->orderByRaw("
@@ -25,13 +25,32 @@ class UserController extends Controller
                         END ASC
                      ");
 
-        // Search filter
+        // Search filter (nama, username, ID karyawan, serta lokasi penempatan utama/tambahan)
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
+            $search = trim((string) $request->search);
+            $locQuery = \App\Models\Location::query()->where('name', 'like', "%{$search}%");
+
+            // Mendukung pencarian singkatan kode counter (misal "r13" cocok dengan "RB13 RAMAYANA MALANG")
+            if (preg_match('/^r(\d+)$/i', $search, $m)) {
+                $digits = $m[1];
+                $locQuery->orWhereRaw("LOWER(name) REGEXP ?", ["r[a-z -]*{$digits}([^0-9]|$)"]);
+            }
+
+            $matchingLocationIds = $locQuery->pluck('id')->all();
+
+            $query->where(function ($q) use ($search, $matchingLocationIds) {
                 $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('nickname', 'like', "%{$search}%")
                   ->orWhere('username', 'like', "%{$search}%")
                   ->orWhere('employee_id', 'like', "%{$search}%");
+
+                if (!empty($matchingLocationIds)) {
+                    $q->orWhereIn('location_id', $matchingLocationIds);
+                    foreach ($matchingLocationIds as $locId) {
+                        $q->orWhereJsonContains('additional_location_ids', (int) $locId)
+                          ->orWhereJsonContains('additional_location_ids', (string) $locId);
+                    }
+                }
             });
         }
 

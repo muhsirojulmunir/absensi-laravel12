@@ -26,7 +26,7 @@
             <span class="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             </span>
-            <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama, username atau ID karyawan..." class="pl-11 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 placeholder-slate-400">
+            <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama, username, ID karyawan, atau lokasi (cth: R13)..." class="pl-11 focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 placeholder-slate-400">
         </div>
         <button type="submit" class="btn-premium-primary text-xs uppercase tracking-widest py-3 px-6">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
@@ -67,7 +67,10 @@
                                 </div>
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap text-xs text-slate-700 dark:text-slate-350 font-bold">
-                                {{ $user->division->name ?? 'Sistem' }}
+                                <div>{{ $user->division->name ?? 'Sistem' }}</div>
+                                @if($user->location)
+                                    <div class="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{{ $user->location->name }}</div>
+                                @endif
                             </td>
                             <td class="px-6 py-4 whitespace-nowrap">
                                 @php
