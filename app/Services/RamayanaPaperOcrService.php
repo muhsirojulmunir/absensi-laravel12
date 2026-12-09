@@ -51,7 +51,7 @@ ATURAN SANGAT PENTING:
 2. Di dalam tabel, setiap kelompok produk punya:
    - Sub-baris header angka ukuran sepatu di kolom SISA STOK NOMER SEPATU (misalnya: 31 | 32 | 33 atau 34 | 35 | 36 | 37 atau 38 | 39 | 40 | 41 | 42 | 43), diikuti 1 atau beberapa baris warna di bawahnya (misalnya warna "Htm/Pth", "Htm/Htm", "Pth/Khaki").
    - Untuk SETIAP baris warna, kembalikan object terpisah di array "rows" berisi:
-     * "model": teks kolom MODEL/TYPE (jika MODEL/TYPE kosong karena masih lanjutan warna dari baris di atasnya, warisi nama MODEL/TYPE dari baris induk di atasnya! Misal Blanco (L) 0726 punya 2 baris warna: Pth/Khaki & Htm/Pth).
+     * "model": teks kolom MODEL/TYPE (jika MODEL/TYPE kosong karena masih lanjutan warna dari baris di atasnya, warisi nama MODEL/TYPE dari baris induk di atasnya! Misal Blanco (L) 0726 punya 2 baris warna: Pth/Khaki & Htm/Pth). Catatan: kode 4 digit di belakang nama model (misal 0325, 0725, 0726, 1126, 0624) adalah format MMYY (bulan 01-12 + tahun 21-26), jadi baca teliti angkanya (contoh: 0725 bukan 0705).
      * "warna": teks kolom WARNA (misal "Htm/Pth", "Htm/Htm"). Kosongkan "" jika memang tidak ada warna.
      * "stok_awal": angka integer pada kolom STOK AWAL (atau null jika kosong / '-').
      * "tambah": angka integer pada kolom TAMBAH (atau 0 jika kosong).
@@ -60,7 +60,7 @@ ATURAN SANGAT PENTING:
      * "stock_akhir": angka integer pada kolom STOCK AKHIR (atau null jika tidak terbaca).
      * "harga_satuan": angka integer tanpa titik/koma dari kolom HARGA SATUAN (misal "304.900" -> 304900, warisi dari baris induk grup model bila kolom harga di baris warna ke-2 dikosongkan).
      * "sizes": object JSON mapping nomor ukuran (sebagai key string, misal "38": 2, "39": 2) ke JUMLAH SISA AKTIF SAAT INI.
-       ATURAN CORETAN MERAH: Jika pada sel kolom ukuran ada angka yang DICORET GARIS MIRING MERAH (misalnya angka "1" dicoret merah "/"), angka yang dicoret merah itu berarti SUDAH TERJUAL! Jadi JANGAN dihitung sebagai sisa stok — kembalikan 0 (atau jangan sertakan sisa dari coretan merah tersebut).
+       ATURAN CORETAN MERAH: Jika pada sel kolom ukuran ada angka yang DICORET GARIS MIRING MERAH (misalnya angka "1" dicoret merah "/"), angka yang dicoret merah itu berarti SUDAH TERJUAL! Contoh: CG-Confero (L) 1126 Htm/Htm punya size 38..43 masing-masing 1, jika size 38 dicoret merah "/", maka size 38 sisa 0 (jangan dimasukkan) dan size 39..43 tetap 1, sehingga total sisa = 5 (sama dengan STOCK AKHIR = 5). Selalu pastikan jumlah semua sizes == stock_akhir!
      * "confidence": "high" | "medium" | "low" (tandai "low" atau "medium" bila ada tulisan ditimpa, terpotong, atau ragu).
      * "note": catatan singkat jika ada coretan/keraguan pembacaan (string atau "").
 3. Baca kotak rekap paling bawah bila ada: "footer_stock_akhir" (integer|null).
