@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Log;
 class RamayanaPaperOcrService
 {
     private string $apiKey;
-    private string $apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
+    private string $apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
     public function __construct()
     {
@@ -112,6 +112,7 @@ PROMPT;
                 'generationConfig' => [
                     'temperature'      => 0.1,
                     'responseMimeType' => 'application/json',
+                    'thinkingConfig'   => ['thinkingBudget' => 0],
                 ],
             ]);
 
