@@ -91,41 +91,67 @@ PROMPT;
 
         @set_time_limit(120);
 
-        $response = Http::connectTimeout(15)
-            ->timeout(110)
-            ->withoutVerifying()
-            ->withHeaders(['Content-Type' => 'application/json'])
-            ->post("{$this->apiUrl}?key={$this->apiKey}", [
-                'contents' => [
-                    [
-                        'parts' => [
-                            ['text' => $prompt],
-                            [
-                                'inline_data' => [
-                                    'mime_type' => $mimeType,
-                                    'data'      => $base64Data,
-                                ],
+        $modelsToTry = [
+            'gemini-2.5-flash',
+            'gemini-2.5-flash',
+            'gemini-2.5-flash-lite',
+        ];
+
+        $payload = [
+            'contents' => [
+                [
+                    'parts' => [
+                        ['text' => $prompt],
+                        [
+                            'inline_data' => [
+                                'mime_type' => $mimeType,
+                                'data'      => $base64Data,
                             ],
                         ],
                     ],
                 ],
-                'generationConfig' => [
-                    'temperature'      => 0.1,
-                    'responseMimeType' => 'application/json',
-                    'thinkingConfig'   => ['thinkingBudget' => 0],
-                ],
-            ]);
+            ],
+            'generationConfig' => [
+                'temperature'      => 0.1,
+                'responseMimeType' => 'application/json',
+                'thinkingConfig'   => ['thinkingBudget' => 0],
+            ],
+        ];
 
-        if (!$response->successful()) {
-            $body = $response->json();
-            $errMsg = $body['error']['message'] ?? ('HTTP ' . $response->status());
-            Log::warning('Gemini OCR F4 gagal', ['status' => $response->status(), 'error' => $errMsg]);
-
-            if (stripos($errMsg, 'leaked') !== false || stripos($errMsg, 'API key') !== false) {
-                throw new \RuntimeException("API Key Gemini di server ditolak/terdeteksi bocor. Silakan buat API Key baru di Google AI Studio lalu perbarui GEMINI_API_KEY di file .env server. (Detail: {$errMsg})");
+        $response = null;
+        $lastErrMsg = '';
+        foreach ($modelsToTry as $attempt => $modelName) {
+            if ($attempt > 0) {
+                sleep(2);
             }
 
-            throw new \RuntimeException("Gagal membaca kertas halaman {$pageNumber} via AI: {$errMsg}");
+            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$modelName}:generateContent?key={$this->apiKey}";
+            $response = Http::connectTimeout(15)
+                ->timeout(110)
+                ->withoutVerifying()
+                ->withHeaders(['Content-Type' => 'application/json'])
+                ->post($url, $payload);
+
+            if ($response->successful()) {
+                break;
+            }
+
+            $body = $response->json();
+            $lastErrMsg = $body['error']['message'] ?? ('HTTP ' . $response->status());
+
+            if (stripos($lastErrMsg, 'leaked') !== false || stripos($lastErrMsg, 'API key') !== false) {
+                throw new \RuntimeException("API Key Gemini di server ditolak/terdeteksi bocor. Silakan buat API Key baru di Google AI Studio lalu perbarui GEMINI_API_KEY di file .env server. (Detail: {$lastErrMsg})");
+            }
+
+            // Hanya retry/fallback jika temporary spike (429 / 503 / high demand / overloaded)
+            if (!in_array($response->status(), [429, 500, 503], true) && stripos($lastErrMsg, 'high demand') === false) {
+                break;
+            }
+        }
+
+        if (!$response || !$response->successful()) {
+            Log::warning('Gemini OCR F4 gagal', ['status' => $response?->status(), 'error' => $lastErrMsg]);
+            throw new \RuntimeException("Gagal membaca kertas halaman {$pageNumber} via AI: {$lastErrMsg}");
         }
 
         $rawText = $response->json('candidates.0.content.parts.0.text');
