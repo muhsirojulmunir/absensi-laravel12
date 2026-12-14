@@ -26,6 +26,64 @@ class RamayanaStockService
     }
 
     /**
+     * Deteksi & parse Excel format sederhana hasil konversi kertas F4:
+     * Header minimal mengandung kolom Model/Nama/SKU dan Qty/Stok/Jumlah.
+     * Mengembalikan null jika bukan format sederhana (lanjut ke parser Jaya Mandiri).
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public static function tryParseSimpleCounterSheet(array $rows): ?array
+    {
+        $headerIdx = null;
+        $colModel = $colWarna = $colSize = $colQty = $colSatuan = null;
+
+        foreach (array_slice($rows, 0, 6, true) as $idx => $row) {
+            $m = $w = $s = $q = $u = null;
+            foreach ($row as $ci => $cell) {
+                $h = strtolower(trim((string) $cell));
+                if ($h === '') continue;
+                if ($m === null && preg_match('/^(model|model\/type|nama barang|nama|sku|artikel)$/', $h)) $m = $ci;
+                elseif ($w === null && preg_match('/^(warna|color)$/', $h)) $w = $ci;
+                elseif ($s === null && preg_match('/^(size|ukuran|nomor|no\.? sepatu)$/', $h)) $s = $ci;
+                elseif ($q === null && preg_match('/^(qty|stok|stock|stock akhir|stok akhir|jumlah|total)$/', $h)) $q = $ci;
+                elseif ($u === null && preg_match('/^(satuan|unit)$/', $h)) $u = $ci;
+            }
+            if ($m !== null && $q !== null) {
+                $headerIdx = $idx;
+                $colModel = $m; $colWarna = $w; $colSize = $s; $colQty = $q; $colSatuan = $u;
+                break;
+            }
+        }
+
+        if ($headerIdx === null) {
+            return null;
+        }
+
+        $items = [];
+        foreach ($rows as $idx => $row) {
+            if ($idx <= $headerIdx) continue;
+            $sku = self::cleanText((string) ($row[$colModel] ?? ''));
+            if ($sku === '' || in_array(strtolower($sku), ['total', 'grand total', 'subtotal', 'jumlah'], true)) {
+                continue;
+            }
+            $qtyRaw = $row[$colQty] ?? 0;
+            $qty = is_numeric($qtyRaw) ? (int) round((float) $qtyRaw) : (int) preg_replace('/[^0-9\-]/', '', (string) $qtyRaw);
+            $items[] = [
+                'kode_barang' => '',
+                'sku'         => $sku,
+                'warna'       => $colWarna !== null ? self::cleanText((string) ($row[$colWarna] ?? '')) : '',
+                'size'        => $colSize !== null ? self::cleanText((string) ($row[$colSize] ?? '')) : '',
+                'satuan'      => ($colSatuan !== null && trim((string) ($row[$colSatuan] ?? '')) !== '')
+                    ? strtoupper(trim((string) $row[$colSatuan]))
+                    : 'PSG',
+                'qty'         => $qty,
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
      * Tentukan scope toko (location_id + daftar user SPG di lokasi tersebut).
      *
      * @return array{location_id: ?int, user_ids: array<int, int>}

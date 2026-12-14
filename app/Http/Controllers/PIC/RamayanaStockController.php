@@ -84,14 +84,14 @@ class RamayanaStockController extends Controller
     {
         $headers = [
             'Content-type'        => 'text/csv',
-            'Content-Disposition' => 'attachment; filename="Template_Import_Stok.csv"',
+            'Content-Disposition' => 'attachment; filename="Template_Stok_Counter_F4.csv"',
         ];
 
         $callback = function() {
             $file = fopen('php://output', 'w');
-            fputcsv($file, ['Kode Barang', 'Nama Barang', 'Total Quantity', 'Keterangan']);
-            fputcsv($file, ['01230631', 'SDL AJS 2430-1 30-35 A4ZY (2) 31', '1.00 PSG ( )', '']);
-            fputcsv($file, ['01158400', 'JAM TANGAN', '45.00 LSN ( 45.00 BJ )', '']);
+            fputcsv($file, ['Model', 'Warna', 'Size', 'Qty', 'Satuan']);
+            fputcsv($file, ['BlackHawk (M) 0325', 'Htm/Pth', '34', '2', 'PSG']);
+            fputcsv($file, ['CG-Confero (L) 1126', 'Htm/Htm', '39', '1', 'PSG']);
             fclose($file);
         };
 
@@ -186,6 +186,29 @@ class RamayanaStockController extends Controller
             // data bergeser dari posisi kolom header. Jadi tiap baris dipindai ulang: kolom
             // "kode" = sel berisi angka murni (>=4 digit), kolom "qty" = sel pertama berpola
             // "angka + satuan" setelah kolom kode, kolom "nama" = sel teks pertama di antaranya.
+            $simpleItems = RamayanaStockService::tryParseSimpleCounterSheet($rows);
+            if ($simpleItems !== null) {
+                $now = now();
+                foreach ($simpleItems as $item) {
+                    $insertData[] = [
+                        'user_id'     => $userId,
+                        'location_id' => $request->import_location_id,
+                        'type'        => ($importMode === 'replace') ? 'stock_in' : 'incoming',
+                        'stock_area'  => $importArea,
+                        'date'        => $now->toDateString(),
+                        'sku'         => $item['sku'],
+                        'kode_barang' => '',
+                        'size'        => $item['size'],
+                        'warna'       => $item['warna'],
+                        'satuan'      => $item['satuan'],
+                        'nominal'     => null,
+                        'qty'         => $item['qty'],
+                        'created_at'  => $now,
+                        'updated_at'  => $now,
+                    ];
+                    $successCount++;
+                }
+            } else {
             foreach ($rows as $i => $row) {
                 $colKode = null;
                 foreach ($row as $ci => $cell) {
@@ -321,6 +344,7 @@ class RamayanaStockController extends Controller
                 ];
 
                 $successCount++;
+            }
             }
 
             $actualInserted = 0;

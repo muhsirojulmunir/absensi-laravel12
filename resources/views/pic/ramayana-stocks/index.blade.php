@@ -125,8 +125,10 @@
                                             </label>
                                         </div>
 
-                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">4. Upload File Excel (.xlsx)</label>
-                                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Upload langsung file export dari aplikasi internal (JAYA MANDIRI). Pastikan sudah di-Save As ke format <strong>.xlsx</strong>.</p>
+                                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2">4. Upload File Excel (.xlsx / .csv)</label>
+                                        <p class="text-xs text-slate-500 dark:text-slate-400 mb-2">Mendukung export internal (JAYA MANDIRI) maupun format sederhana F4 (<strong>Model, Warna, Size, Qty</strong>).
+                                            <a href="{{ route('pic_ramayana.ramayana-stocks.download-template') }}" class="text-indigo-600 dark:text-indigo-400 font-bold underline">Download Template F4 (.csv)</a>
+                                        </p>
                                         <div class="border-2 border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-4 text-center hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                                             <input type="file" name="file" id="file" accept=".xlsx, .xls, .ods, .csv" required class="block w-full text-sm text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 dark:file:bg-blue-900/30 dark:file:text-blue-400 cursor-pointer">
                                         </div>
