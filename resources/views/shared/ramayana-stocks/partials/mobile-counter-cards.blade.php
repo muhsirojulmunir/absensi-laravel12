@@ -26,7 +26,7 @@
                 <div class="text-xs font-black text-indigo-800 dark:text-indigo-200">{{ number_format($counter['display_stock'] ?? 0, 0, ',', '.') }}</div>
             </div>
             <div class="p-2 rounded-xl bg-amber-50 dark:bg-amber-900/30">
-                <div class="text-[10px] font-bold text-amber-600 dark:text-amber-400">Gudang</div>
+                <div class="text-[10px] font-bold text-amber-600 dark:text-amber-400">Gudang Ramayana</div>
                 <div class="text-xs font-black text-amber-800 dark:text-amber-200">{{ number_format($counter['gudang_stock'] ?? 0, 0, ',', '.') }}</div>
             </div>
             <div class="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/30">

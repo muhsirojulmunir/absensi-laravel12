@@ -75,7 +75,7 @@
                     <button type="button" @click="stockArea = 'gudang'"
                         :class="stockArea === 'gudang' ? 'bg-amber-600 text-white border-amber-600 shadow-sm' : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
                         class="px-3 py-2.5 rounded-xl border text-xs font-bold transition-all text-center">
-                        Gudang
+                        Gudang Ramayana
                     </button>
                 </div>
             </div>

@@ -79,7 +79,7 @@
             <p class="text-[11px] text-slate-400 mt-1">Otomatis berkurang saat input penjualan</p>
         </div>
         <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-5 shadow-sm">
-            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Stok Gudang</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Gudang Ramayana</p>
             <p class="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white mt-1">
                 {{ number_format($totalGudangStock ?? 0, 0, ',', '.') }} <span class="text-xs font-semibold text-slate-400">PSG</span>
             </p>
@@ -109,7 +109,7 @@
                 class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Display</button>
             <button type="button" @click="areaFilter = 'gudang'"
                 :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
-                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Gudang</button>
+                class="px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Gudang Ramayana</button>
             @if(($totalRecordStock ?? 0) != 0)
             <button type="button" @click="areaFilter = 'record'"
                 :class="areaFilter === 'record' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'"
@@ -148,7 +148,7 @@
                             Display: {{ $displayQty }}
                         </div>
                         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 text-xs font-bold">
-                            Gudang: {{ $gudangQty }}
+                            Gudang Ramayana: {{ $gudangQty }}
                         </div>
                         @if($recordQty != 0)
                         <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">

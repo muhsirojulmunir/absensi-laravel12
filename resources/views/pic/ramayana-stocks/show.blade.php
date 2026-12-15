@@ -72,6 +72,57 @@
         } finally {
             this.editSaving = false;
         }
+    },
+    showAddManualModal: false,
+    manualSku: '',
+    manualWarna: '',
+    manualSize: '',
+    manualSatuan: 'PSG',
+    manualArea: 'display',
+    manualMode: 'add',
+    manualQty: 1,
+    manualSaving: false,
+    openAddManual() {
+        this.manualSku = '';
+        this.manualWarna = '';
+        this.manualSize = '';
+        this.manualSatuan = 'PSG';
+        this.manualArea = 'display';
+        this.manualMode = 'add';
+        this.manualQty = 1;
+        this.showAddManualModal = true;
+    },
+    async saveAddManual() {
+        if (!this.manualSku.trim()) {
+            alert('Nama Barang / Model wajib diisi.');
+            return;
+        }
+        this.manualSaving = true;
+        try {
+            const res = await fetch('{{ route('pic_ramayana.ramayana-stocks.scan.commit') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    location_id: {{ (int) ($user->location_id ?? 0) }},
+                    stock_area: this.manualArea,
+                    mode: this.manualMode,
+                    items: [{
+                        sku: this.manualSku.trim(),
+                        warna: this.manualWarna.trim(),
+                        size: this.manualSize.trim(),
+                        satuan: this.manualSatuan.trim() || 'PSG',
+                        qty: Math.max(0, parseInt(this.manualQty, 10) || 0)
+                    }]
+                })
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.message || 'Gagal menyimpan');
+            window.location.reload();
+        } catch (e) {
+            alert(e.message || 'Gagal menambah stok manual');
+        } finally {
+            this.manualSaving = false;
+        }
     }
 }">
     <!-- Header & Actions -->
@@ -88,6 +139,9 @@
         </div>
 
         <div class="flex flex-wrap gap-2">
+            <button type="button" @click="openAddManual()" class="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-bold shadow-sm transition-all">
+                + Tambah Stok Manual
+            </button>
             <a href="{{ route('pic_ramayana.ramayana-stocks.scan', ['location_id' => $user->location_id]) }}" class="inline-flex items-center px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-bold shadow-sm transition-all">
                 Scan Kertas F4
             </a>
@@ -121,7 +175,7 @@
             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalDisplay ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
         </div>
         <div class="bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-2xl p-4 shadow-sm">
-            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Gudang Counter</p>
+            <p class="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Gudang Ramayana</p>
             <p class="text-2xl font-black text-slate-800 dark:text-white mt-1">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-xs text-slate-400">PSG</span></p>
         </div>
         <div class="bg-white dark:bg-slate-900 border border-emerald-200 dark:border-emerald-900/60 rounded-2xl p-4 shadow-sm">
@@ -164,7 +218,7 @@
             <div class="ml-auto flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-lg">
                 <button type="button" @click="areaFilter = 'counter'" :class="areaFilter === 'counter' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Counter (D+G)</button>
                 <button type="button" @click="areaFilter = 'display'" :class="areaFilter === 'display' ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Display</button>
-                <button type="button" @click="areaFilter = 'gudang'" :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Gudang</button>
+                <button type="button" @click="areaFilter = 'gudang'" :class="areaFilter === 'gudang' ? 'bg-amber-600 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Gudang Ramayana</button>
                 <button type="button" @click="areaFilter = 'record'" :class="areaFilter === 'record' ? 'bg-slate-700 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Stok Record (Ref)</button>
                 <button type="button" @click="areaFilter = 'all'" :class="areaFilter === 'all' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500'" class="px-2.5 py-1 rounded text-xs font-bold">Semua</button>
             </div>
@@ -188,9 +242,10 @@
                 <tr>
                     <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 5%; text-align: center; font-weight: bold;">No</th>
                     <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 15%; text-align: left; font-weight: bold;">Kode Barang</th>
-                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 40%; text-align: left; font-weight: bold;">Nama Barang</th>
-                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 20%; text-align: center; font-weight: bold;">Total Quantity</th>
-                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 22%; text-align: left; font-weight: bold;">Display / Gudang / Record</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 32%; text-align: left; font-weight: bold;">Nama Barang</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 14%; text-align: left; font-weight: bold;">Warna</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 14%; text-align: center; font-weight: bold;">Total Quantity</th>
+                    <th style="border: 1px solid #000; padding: 10px; background-color: #1e3a5f; color: #fff; width: 22%; text-align: left; font-weight: bold;">Display / Gudang Ramayana / Record</th>
                 </tr>
             </thead>
             <tbody>
@@ -207,7 +262,8 @@
                     style="background-color: {{ $isEven ? '#eef2ff' : '#ffffff' }};">
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; color: #666;">{{ $rowNo++ }}</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; font-family: monospace; font-weight: bold;">{{ $stock['kode_barang'] ?: '-' }}</td>
-                    <td style="border: 1px solid #c0c0c0; padding: 8px;">{{ $stock['sku'] }}@if(!empty($stock['warna'])) [{{ $stock['warna'] }}]@endif @if(!empty($stock['size'])) {{ $stock['size'] }} @endif</td>
+                    <td style="border: 1px solid #c0c0c0; padding: 8px;">{{ $stock['sku'] }}@if(!empty($stock['size'])) {{ $stock['size'] }} @endif</td>
+                    <td style="border: 1px solid #c0c0c0; padding: 8px; color: #334155;">{{ $stock['warna'] ?: '-' }}</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; text-align: center; font-weight: bold; color: {{ $stock['qty'] < 0 ? '#dc2626' : ($stock['qty'] == 0 ? '#d97706' : '#059669') }};">{{ number_format($stock['qty'], 2, '.', '') }} {{ $stock['satuan'] }}</td>
                     <td style="border: 1px solid #c0c0c0; padding: 8px; font-size: 12px;">
                         <div class="flex items-center justify-between gap-2">
@@ -231,7 +287,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="5" style="border: 1px solid #000; padding: 20px; text-align: center;">
+                    <td colspan="6" style="border: 1px solid #000; padding: 20px; text-align: center;">
                         Belum ada data persediaan.
                     </td>
                 </tr>
@@ -240,12 +296,55 @@
             <!-- Footer Summary -->
             <tfoot>
                 <tr style="background-color: #1e3a5f;">
-                    <td colspan="3" style="border: 1px solid #000; padding: 10px; font-weight: bold; text-align: right; color: #fff;">TOTAL :</td>
+                    <td colspan="4" style="border: 1px solid #000; padding: 10px; font-weight: bold; text-align: right; color: #fff;">TOTAL :</td>
                     <td style="border: 1px solid #000; padding: 10px; font-weight: bold; text-align: center; color: #fff;">{{ number_format($totalOverallStock, 2, '.', '') }}</td>
                     <td style="border: 1px solid #000; padding: 10px; color: #fff;"></td>
                 </tr>
             </tfoot>
         </table>
+        </div>
+    </div>
+
+    <!-- Modal Tambah Stok Manual -->
+    <div x-show="showAddManualModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70">
+        <div @click.outside="showAddManualModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
+            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Tambah Stok Manual</h3>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Area Tujuan</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="manualArea = 'display'" :class="manualArea === 'display' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Display Counter</button>
+                    <button type="button" @click="manualArea = 'gudang'" :class="manualArea === 'gudang' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Gudang Ramayana</button>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Mode Input</label>
+                <select x-model="manualMode" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white">
+                    <option value="add">Tambah ke Stok yang Ada</option>
+                    <option value="opname">Set Stok Riil (Timpa angka item ini)</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Nama Barang / Model <span class="text-rose-500">*</span></label>
+                <input type="text" x-model="manualSku" placeholder="cth: BlackHawk (S) 0325" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm text-slate-900 dark:text-white font-semibold">
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Warna</label>
+                    <input type="text" x-model="manualWarna" placeholder="Htm/Pth" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Size</label>
+                    <input type="text" x-model="manualSize" placeholder="38" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-center font-mono text-slate-900 dark:text-white">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 mb-1">Qty</label>
+                    <input type="number" min="0" x-model.number="manualQty" class="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-center font-bold text-slate-900 dark:text-white">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" @click="showAddManualModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Batal</button>
+                <button type="button" @click="saveAddManual()" :disabled="manualSaving" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold" x-text="manualSaving ? 'Menyimpan...' : 'Simpan Stok'"></button>
+            </div>
         </div>
     </div>
 
@@ -262,7 +361,7 @@
                 <label class="block text-xs font-bold text-slate-500 mb-1">Area Stok</label>
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" @click="editArea = 'display'; editQty = _dQty" :class="editArea === 'display' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Display</button>
-                    <button type="button" @click="editArea = 'gudang'; editQty = _gQty" :class="editArea === 'gudang' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Gudang</button>
+                    <button type="button" @click="editArea = 'gudang'; editQty = _gQty" :class="editArea === 'gudang' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Gudang Ramayana</button>
                 </div>
             </div>
             <div>
@@ -279,7 +378,7 @@
     <!-- Modal Transfer Gudang <-> Display -->
     <div x-show="showTransferModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70">
         <div @click.outside="showTransferModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl">
-            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Pindah Stok Display ↔ Gudang</h3>
+            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Pindah Stok Display ↔ Gudang Ramayana</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
                 <strong x-text="transferSku"></strong>
                 <span x-show="transferWarna" x-text="'[' + transferWarna + ']'"></span>
@@ -349,16 +448,16 @@
         data.push([]); // Baris kosong
         
         // Header tabel
-        data.push(["No", "Kode Barang", "Nama Barang", "Total Quantity", "Satuan", "Keterangan"]);
+        data.push(["No", "Kode Barang", "Nama Barang", "Warna", "Total Quantity", "Satuan", "Keterangan"]);
         
         // Data stok
         @php $excelNo = 1; @endphp
         @foreach($flatStocks as $stock)
-        data.push([{{ $excelNo++ }}, "{{ $stock['kode_barang'] ?: '-' }}", "{{ addslashes($stock['sku']) }}@if(!empty($stock['warna'])) [{{ addslashes($stock['warna']) }}]@endif @if(!empty($stock['size'])) {{ $stock['size'] }}@endif", {{ $stock['qty'] }}, "{{ $stock['satuan'] }}", "Display: {{ $stock['display_qty'] ?? 0 }} | Gudang: {{ $stock['gudang_qty'] ?? 0 }}"]);
+        data.push([{{ $excelNo++ }}, "{{ $stock['kode_barang'] ?: '-' }}", "{{ addslashes($stock['sku']) }}@if(!empty($stock['size'])) {{ $stock['size'] }}@endif", "{{ addslashes($stock['warna'] ?? '') }}", {{ $stock['qty'] }}, "{{ $stock['satuan'] }}", "Display: {{ $stock['display_qty'] ?? 0 }} | Gudang Ramayana: {{ $stock['gudang_qty'] ?? 0 }}"]);
         @endforeach
         
         // Footer
-        data.push(["", "", "TOTAL", {{ $totalOverallStock }}, "", ""]);
+        data.push(["", "", "TOTAL", "", {{ $totalOverallStock }}, "", ""]);
         
         const ws = XLSX.utils.aoa_to_sheet(data);
         
@@ -366,18 +465,19 @@
         ws['!cols'] = [
             { wch: 5 },   // No
             { wch: 15 },  // Kode Barang
-            { wch: 45 },  // Nama Barang
+            { wch: 38 },  // Nama Barang
+            { wch: 16 },  // Warna
             { wch: 18 },  // Total Qty
             { wch: 10 },  // Satuan
-            { wch: 20 }   // Keterangan
+            { wch: 25 }   // Keterangan
         ];
         
         // Merge cells untuk header laporan
         ws['!merges'] = [
-            { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }, // JAYA MANDIRI
-            { s: { r: 1, c: 0 }, e: { r: 1, c: 5 } }, // Laporan...
-            { s: { r: 2, c: 0 }, e: { r: 2, c: 5 } }, // Per Tanggal
-            { s: { r: 3, c: 0 }, e: { r: 3, c: 5 } }, // SPG
+            { s: { r: 0, c: 0 }, e: { r: 0, c: 6 } }, // JAYA MANDIRI
+            { s: { r: 1, c: 0 }, e: { r: 1, c: 6 } }, // Laporan...
+            { s: { r: 2, c: 0 }, e: { r: 2, c: 6 } }, // Per Tanggal
+            { s: { r: 3, c: 0 }, e: { r: 3, c: 6 } }, // SPG
         ];
         
         // Style header cells (bold & centered)
@@ -391,7 +491,7 @@
         
         // Format qty column as number
         for (let i = dataStartRow; i < totalRows; i++) {
-            const cellRef = XLSX.utils.encode_cell({ r: i, c: 3 }); // Column D (Qty)
+            const cellRef = XLSX.utils.encode_cell({ r: i, c: 4 }); // Column E (Qty)
             if (ws[cellRef] && typeof ws[cellRef].v === 'number') {
                 ws[cellRef].t = 'n';
                 ws[cellRef].z = '#,##0.00';

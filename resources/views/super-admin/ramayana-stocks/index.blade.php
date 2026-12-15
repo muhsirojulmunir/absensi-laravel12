@@ -124,7 +124,7 @@
                                                 </label>
                                                 <label class="flex items-center p-2.5 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl cursor-pointer hover:border-amber-500">
                                                     <input type="radio" name="import_stock_area" value="gudang" class="text-amber-600 focus:ring-amber-500">
-                                                    <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Gudang Counter</span>
+                                                    <span class="ml-2 text-xs font-bold text-slate-800 dark:text-white">Gudang Ramayana</span>
                                                 </label>
                                             </div>
 
@@ -300,7 +300,7 @@
                 <div class="rounded-2xl p-5 text-white shadow-lg flex items-center justify-between"
                     style="background: linear-gradient(135deg, #d97706, #b45309);">
                     <div>
-                        <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-amber-100">Gudang Counter</p>
+                        <p class="text-xs font-black uppercase tracking-widest mb-1 opacity-80 text-amber-100">Gudang Ramayana</p>
                         <p class="text-2xl font-black drop-shadow-md">{{ number_format($totalGudang ?? 0, 0, ',', '.') }} <span class="text-xs opacity-80 font-medium">PSG</span></p>
                     </div>
                 </div>
@@ -337,7 +337,7 @@
                                 <th class="p-4">Counter</th>
                                 <th class="p-4 text-center">Jumlah SKU</th>
                                 <th class="p-4 text-center">Display</th>
-                                <th class="p-4 text-center">Gudang</th>
+                                <th class="p-4 text-center">Gudang Ramayana</th>
                                 <th class="p-4 text-center">Total Counter</th>
                                 <th class="p-4 text-center">Stok Record (Ref)</th>
                                 <th class="p-4 text-center">Terakhir Import Excel</th>
