@@ -767,7 +767,7 @@ class RamayanaStockService
 
         $today = Carbon::today()->toDateString();
 
-        DB::transaction(function () use ($rec, $actor, $method, $realStockQty, $note, $today) {
+        DB::transaction(function () use ($rec, $actor, $method, $realStockQty, $note, $targetDisplayKey, $today) {
             if ($method === 'warehouse') {
                 $gudangQty = self::getAreaItemQty(
                     $rec->location_id,
