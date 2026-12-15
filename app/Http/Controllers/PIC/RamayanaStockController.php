@@ -363,8 +363,16 @@ class RamayanaStockController extends Controller
                 ['value' => now()->toDateTimeString()]
             );
 
+            $autoResolved = 0;
+            if ($importArea === 'display') {
+                $autoResolved = RamayanaStockService::reconcilePendingDisplayForLocation((int) $locationId, auth()->id());
+            }
+
             $modeText = ($importMode === 'replace') ? 'Ganti Total Stok' : 'Tambah Stok (Barang Datang)';
             $message = "Berhasil ($modeText)! $successCount baris Excel dibaca, $actualInserted produk stok berhasil diproses.";
+            if ($autoResolved > 0) {
+                $message .= " $autoResolved penjualan tertunda otomatis memotong stok Display.";
+            }
             return redirect()->route('pic_ramayana.ramayana-stocks.index')->with('success', $message);
         }
     }

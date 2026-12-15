@@ -860,4 +860,114 @@ class RamayanaStockService
             ]);
         });
     }
+
+    /**
+     * Potong otomatis stok Display yang baru diinput/diimport untuk menutup
+     * item penjualan pending (`stock_reconciliations`) pada toko terkait.
+     */
+    public static function reconcilePendingDisplayForLocation(int $locationId, ?int $actorId = null): int
+    {
+        $pending = StockReconciliation::where('location_id', $locationId)
+            ->where('status', 'pending')
+            ->orderBy('id')
+            ->get();
+
+        if ($pending->isEmpty()) {
+            return 0;
+        }
+
+        $breakdown = self::getStoreStockBreakdown($locationId);
+        $displayItems = collect($breakdown['flat_stocks'])
+            ->filter(fn($s) => ($s['display_qty'] ?? 0) > 0)
+            ->values()
+            ->all();
+
+        if (empty($displayItems)) {
+            return 0;
+        }
+
+        $resolvedCount = 0;
+        $today = Carbon::today()->toDateString();
+
+        DB::transaction(function () use ($pending, &$displayItems, $locationId, $actorId, $today, &$resolvedCount) {
+            foreach ($pending as $rec) {
+                $need = (int) $rec->shortfall_qty;
+                if ($need <= 0) {
+                    continue;
+                }
+
+                $recSku   = strtolower(self::cleanText($rec->sku));
+                $recWarna = strtolower(self::cleanText($rec->warna));
+                $recSize  = strtolower(self::cleanText($rec->size));
+
+                // Cari item Display yang cocok:
+                // 1) exact SKU+Warna+Size, 2) prefix SKU + Size, 3) prefix SKU pada Display tanpa size (size='')
+                $matchIdx = null;
+                $fallbackNoSizeIdx = null;
+                foreach ($displayItems as $idx => $item) {
+                    if ($item['display_qty'] <= 0) continue;
+                    $iSku   = strtolower($item['sku']);
+                    $iWarna = strtolower($item['warna']);
+                    $iSize  = strtolower($item['size']);
+                    $skuMatch = ($iSku === $recSku) || str_starts_with($iSku, $recSku) || str_starts_with($recSku, $iSku);
+                    if (!$skuMatch) continue;
+
+                    if ($iSize === $recSize) {
+                        if ($iSku === $recSku && ($recWarna === '' || $iWarna === $recWarna)) {
+                            $matchIdx = $idx;
+                            break;
+                        }
+                        if ($matchIdx === null) {
+                            $matchIdx = $idx;
+                        }
+                    } elseif ($iSize === '' && $fallbackNoSizeIdx === null) {
+                        $fallbackNoSizeIdx = $idx;
+                    }
+                }
+                if ($matchIdx === null) {
+                    $matchIdx = $fallbackNoSizeIdx;
+                }
+
+                if ($matchIdx === null) {
+                    continue;
+                }
+
+                $matched = &$displayItems[$matchIdx];
+                $deduct = min($need, (int) $matched['display_qty']);
+                if ($deduct <= 0) {
+                    continue;
+                }
+
+                SalesInput::create([
+                    'user_id'     => $rec->user_id,
+                    'location_id' => $locationId,
+                    'type'        => 'adjustment_out',
+                    'stock_area'  => self::AREA_DISPLAY,
+                    'date'        => $today,
+                    'sku'         => $matched['sku'],
+                    'warna'       => $matched['warna'],
+                    'size'        => $matched['size'],
+                    'satuan'      => $matched['satuan'] ?: 'PSG',
+                    'qty'         => $deduct,
+                ]);
+                $matched['display_qty'] -= $deduct;
+
+                if ($deduct >= $need) {
+                    $rec->update([
+                        'status'          => 'resolved_opname',
+                        'resolution_note' => 'Otomatis memotong stok Display yang diinput.',
+                        'resolved_by'     => $actorId,
+                        'resolved_at'     => now(),
+                    ]);
+                    $resolvedCount++;
+                } else {
+                    $rec->update([
+                        'shortfall_qty' => $need - $deduct,
+                    ]);
+                }
+            }
+        });
+
+        return $resolvedCount;
+    }
 }

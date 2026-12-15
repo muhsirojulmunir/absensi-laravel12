@@ -3,24 +3,28 @@
 @endphp
 
 @if(isset($pendingReconciliations) && $pendingReconciliations->isNotEmpty())
-<div class="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 sm:p-5 shadow-sm">
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+<div x-data="{ expanded: false }" class="bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-4 shadow-sm">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div class="flex items-start gap-3">
-            <div class="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
             </div>
             <div>
-                <h3 class="text-sm sm:text-base font-bold text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                <h3 class="text-sm font-bold text-amber-900 dark:text-amber-200">
                     Daftar Penyesuaian Stok Penjualan ({{ $pendingReconciliations->count() }} item)
                 </h3>
                 <p class="text-xs text-amber-800/80 dark:text-amber-300/80 mt-0.5 leading-relaxed">
-                    Item berikut tetap tercatat terjual meski stok Display di sistem kurang atau belum terdaftar (Display ditahan agar tidak minus). Pilih sumber stok untuk menyelesaikannya, atau otomatis selesai saat input Scan F4 / Opname.
+                    Penjualan tetap tercatat ke omset saat stok Display kosong/kurang. Klik tombol di kanan untuk melihat atau menyesuaikan.
                 </p>
             </div>
         </div>
+        <button type="button" @click="expanded = !expanded"
+            class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm transition-colors shrink-0">
+            <span x-text="expanded ? 'Sembunyikan Daftar' : 'Lihat / Kelola ({{ $pendingReconciliations->count() }})'"></span>
+        </button>
     </div>
 
-    <div class="space-y-2.5">
+    <div x-show="expanded" x-cloak class="space-y-2.5 mt-4 pt-3 border-t border-amber-200/70 dark:border-amber-800/40">
         @foreach($pendingReconciliations as $rec)
         <div x-data="{ openAction: null, realQty: 0, note: '' }" class="bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-800/50 rounded-xl p-3.5 shadow-sm">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
