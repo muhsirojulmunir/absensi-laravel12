@@ -1059,7 +1059,7 @@ class RamayanaStockService
             $satuan = $r->satuan ?: 'PSG';
             $label  = $sku
                 . ($warna !== '' ? " [{$warna}]" : '')
-                . ($size !== '' ? " Size {$size}" : '')
+                . ($size !== '' ? " Size {$size}" : ' (Tanpa Rincian Size)')
                 . " — Sisa: {$qty} {$satuan}";
 
             $grouped[(int) $r->location_id][] = [
