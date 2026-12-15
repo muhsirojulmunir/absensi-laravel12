@@ -228,9 +228,10 @@ class RamayanaStockOperationController extends Controller
         }
 
         $validated = $request->validate([
-            'method'          => 'required|in:warehouse,opname,dismiss',
-            'real_stock_qty'  => 'nullable|integer|min:0',
-            'resolution_note' => 'nullable|string|max:255',
+            'method'             => 'required|in:warehouse,display_target,opname,dismiss',
+            'real_stock_qty'     => 'nullable|integer|min:0',
+            'target_display_key' => 'nullable|string|max:400',
+            'resolution_note'    => 'nullable|string|max:255',
         ]);
 
         try {
@@ -239,7 +240,8 @@ class RamayanaStockOperationController extends Controller
                 $user,
                 $validated['method'],
                 isset($validated['real_stock_qty']) ? (int) $validated['real_stock_qty'] : null,
-                $validated['resolution_note'] ?? null
+                $validated['resolution_note'] ?? null,
+                $validated['target_display_key'] ?? null
             );
 
             return back()->with('success', "Penyesuaian stok '{$reconciliation->sku}' berhasil disimpan.");

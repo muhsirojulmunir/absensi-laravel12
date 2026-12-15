@@ -758,7 +758,8 @@ class RamayanaStockService
         User $actor,
         string $method,
         ?int $realStockQty = null,
-        ?string $note = null
+        ?string $note = null,
+        ?string $targetDisplayKey = null
     ): void {
         if ($rec->status !== 'pending') {
             throw new \RuntimeException('Item penyesuaian stok ini sudah diselesaikan sebelumnya.');
@@ -797,6 +798,52 @@ class RamayanaStockService
                 $rec->update([
                     'status'          => 'resolved_warehouse',
                     'resolution_note' => $note ?: "Dipotong {$rec->shortfall_qty} {$rec->satuan} dari Gudang.",
+                    'resolved_by'     => $actor->id,
+                    'resolved_at'     => now(),
+                ]);
+                return;
+            }
+
+            if ($method === 'display_target') {
+                $parts = explode('|', (string) $targetDisplayKey);
+                if (count($parts) < 4) {
+                    throw new \InvalidArgumentException('Silakan pilih barang Display tujuan yang akan dipotong.');
+                }
+                $tSku    = self::cleanText($parts[0]);
+                $tWarna  = self::cleanText($parts[1]);
+                $tSize   = self::cleanText($parts[2]);
+                $tSatuan = self::cleanText($parts[3]) ?: 'PSG';
+
+                $avail = self::getAreaItemQty(
+                    $rec->location_id,
+                    $rec->user_id,
+                    self::AREA_DISPLAY,
+                    $tSku,
+                    $tWarna,
+                    $tSize
+                );
+
+                if ($avail < $rec->shortfall_qty) {
+                    throw new \RuntimeException("Stok Display '{$tSku}' tidak mencukupi ({$avail} {$tSatuan}, butuh {$rec->shortfall_qty} {$tSatuan}).");
+                }
+
+                SalesInput::create([
+                    'user_id'     => $rec->user_id,
+                    'location_id' => $rec->location_id,
+                    'type'        => 'adjustment_out',
+                    'stock_area'  => self::AREA_DISPLAY,
+                    'date'        => $today,
+                    'sku'         => $tSku,
+                    'warna'       => $tWarna,
+                    'size'        => $tSize,
+                    'satuan'      => $tSatuan,
+                    'qty'         => $rec->shortfall_qty,
+                ]);
+
+                $targetLabel = trim($tSku . ($tWarna !== '' ? " [{$tWarna}]" : '') . ($tSize !== '' ? " Size {$tSize}" : ''));
+                $rec->update([
+                    'status'          => 'resolved_opname',
+                    'resolution_note' => $note ?: "Dipotong {$rec->shortfall_qty} {$tSatuan} dari Display: {$targetLabel}.",
                     'resolved_by'     => $actor->id,
                     'resolved_at'     => now(),
                 ]);
@@ -969,5 +1016,59 @@ class RamayanaStockService
         });
 
         return $resolvedCount;
+    }
+
+    /**
+     * Ambil daftar item Display bersaldo > 0 per location_id untuk dropdown Potong Stok Display.
+     *
+     * @param array<int, int> $locationIds
+     * @return array<int, array<int, array<string, mixed>>>
+     */
+    public static function getDisplayTargetsForLocations(array $locationIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $locationIds))));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $inTypesSql  = "'" . implode("','", self::IN_TYPES) . "'";
+        $outTypesSql = "'" . implode("','", self::OUT_TYPES) . "'";
+
+        $rows = SalesInput::query()
+            ->whereIn('location_id', $ids)
+            ->where(fn($q) => $q->where('stock_area', self::AREA_DISPLAY)->orWhereNull('stock_area'))
+            ->selectRaw("
+                location_id,
+                sku,
+                IFNULL(NULLIF(TRIM(warna), ''), '') as clean_warna,
+                IFNULL(NULLIF(TRIM(size), ''), '') as clean_size,
+                MAX(IFNULL(NULLIF(TRIM(satuan), ''), 'PSG')) as satuan,
+                SUM(CASE WHEN type IN ({$inTypesSql}) THEN qty WHEN type IN ({$outTypesSql}) THEN -qty ELSE 0 END) as qty
+            ")
+            ->groupByRaw('location_id, sku, clean_warna, clean_size')
+            ->orderBy('sku')
+            ->get();
+
+        $grouped = [];
+        foreach ($rows as $r) {
+            $qty = (int) $r->qty;
+            if ($qty <= 0) continue;
+            $sku    = self::cleanText($r->sku);
+            $warna  = self::cleanText($r->clean_warna);
+            $size   = self::cleanText($r->clean_size);
+            $satuan = $r->satuan ?: 'PSG';
+            $label  = $sku
+                . ($warna !== '' ? " [{$warna}]" : '')
+                . ($size !== '' ? " Size {$size}" : '')
+                . " — Sisa: {$qty} {$satuan}";
+
+            $grouped[(int) $r->location_id][] = [
+                'key'   => "{$sku}|{$warna}|{$size}|{$satuan}",
+                'label' => $label,
+                'qty'   => $qty,
+            ];
+        }
+
+        return $grouped;
     }
 }
