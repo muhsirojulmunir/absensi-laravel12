@@ -35,22 +35,27 @@ class RamayanaStockService
     public static function tryParseSimpleCounterSheet(array $rows): ?array
     {
         $headerIdx = null;
-        $colModel = $colWarna = $colSize = $colQty = $colSatuan = null;
+        $colModel = $colKode = $colWarna = $colSize = $colQty = $colSatuan = null;
+        $sizeCols = [];
 
         foreach (array_slice($rows, 0, 6, true) as $idx => $row) {
-            $m = $w = $s = $q = $u = null;
+            $m = $k = $w = $s = $q = $u = null;
+            $sc = [];
             foreach ($row as $ci => $cell) {
                 $h = strtolower(trim((string) $cell));
                 if ($h === '') continue;
                 if ($m === null && preg_match('/^(model|model\/type|nama barang|nama|sku|artikel)$/', $h)) $m = $ci;
+                elseif ($k === null && preg_match('/^(kode|kode model)$/', $h)) $k = $ci;
                 elseif ($w === null && preg_match('/^(warna|color)$/', $h)) $w = $ci;
                 elseif ($s === null && preg_match('/^(size|ukuran|nomor|no\.? sepatu)$/', $h)) $s = $ci;
                 elseif ($q === null && preg_match('/^(qty|stok|stock|stock akhir|stok akhir|jumlah|total)$/', $h)) $q = $ci;
                 elseif ($u === null && preg_match('/^(satuan|unit)$/', $h)) $u = $ci;
+                elseif (preg_match('/^\d{2}$/', $h) && (int) $h >= 18 && (int) $h <= 50) $sc[$ci] = $h;
             }
-            if ($m !== null && $q !== null) {
+            if ($m !== null && ($q !== null || !empty($sc))) {
                 $headerIdx = $idx;
-                $colModel = $m; $colWarna = $w; $colSize = $s; $colQty = $q; $colSatuan = $u;
+                $colModel = $m; $colKode = $k; $colWarna = $w; $colSize = $s; $colQty = $q; $colSatuan = $u;
+                $sizeCols = $sc;
                 break;
             }
         }
@@ -66,18 +71,51 @@ class RamayanaStockService
             if ($sku === '' || in_array(strtolower($sku), ['total', 'grand total', 'subtotal', 'jumlah'], true)) {
                 continue;
             }
-            $qtyRaw = $row[$colQty] ?? 0;
-            $qty = is_numeric($qtyRaw) ? (int) round((float) $qtyRaw) : (int) preg_replace('/[^0-9\-]/', '', (string) $qtyRaw);
-            $items[] = [
-                'kode_barang' => '',
-                'sku'         => $sku,
-                'warna'       => $colWarna !== null ? self::cleanText((string) ($row[$colWarna] ?? '')) : '',
-                'size'        => $colSize !== null ? self::cleanText((string) ($row[$colSize] ?? '')) : '',
-                'satuan'      => ($colSatuan !== null && trim((string) ($row[$colSatuan] ?? '')) !== '')
-                    ? strtoupper(trim((string) $row[$colSatuan]))
-                    : 'PSG',
-                'qty'         => $qty,
-            ];
+            if ($colKode !== null) {
+                $kodeVal = self::cleanText((string) ($row[$colKode] ?? ''));
+                if ($kodeVal !== '' && !str_contains(strtolower($sku), strtolower($kodeVal))) {
+                    $sku .= ' ' . $kodeVal;
+                }
+            }
+            $warna = $colWarna !== null ? self::cleanText((string) ($row[$colWarna] ?? '')) : '';
+            $satuan = ($colSatuan !== null && trim((string) ($row[$colSatuan] ?? '')) !== '')
+                ? strtoupper(trim((string) $row[$colSatuan]))
+                : 'PSG';
+
+            if (!empty($sizeCols)) {
+                $hasSizeQty = false;
+                foreach ($sizeCols as $ci => $sz) {
+                    $raw = $row[$ci] ?? null;
+                    $qVal = is_numeric($raw) ? (int) round((float) $raw) : 0;
+                    if ($qVal > 0) {
+                        $hasSizeQty = true;
+                        $items[] = [
+                            'kode_barang' => '',
+                            'sku'         => $sku,
+                            'warna'       => $warna,
+                            'size'        => $sz,
+                            'satuan'      => $satuan,
+                            'qty'         => $qVal,
+                        ];
+                    }
+                }
+                if ($hasSizeQty) continue;
+            }
+
+            if ($colQty !== null) {
+                $qtyRaw = $row[$colQty] ?? 0;
+                $qty = is_numeric($qtyRaw) ? (int) round((float) $qtyRaw) : (int) preg_replace('/[^0-9\-]/', '', (string) $qtyRaw);
+                if ($qty > 0) {
+                    $items[] = [
+                        'kode_barang' => '',
+                        'sku'         => $sku,
+                        'warna'       => $warna,
+                        'size'        => $colSize !== null ? self::cleanText((string) ($row[$colSize] ?? '')) : '',
+                        'satuan'      => $satuan,
+                        'qty'         => $qty,
+                    ];
+                }
+            }
         }
 
         return $items;

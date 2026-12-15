@@ -31,6 +31,47 @@
         const tmp = this.transferFrom;
         this.transferFrom = this.transferTo;
         this.transferTo = tmp;
+    },
+    showEditModal: false,
+    editSku: '',
+    editWarna: '',
+    editSize: '',
+    editSatuan: 'PSG',
+    editArea: 'display',
+    editQty: 0,
+    editSaving: false,
+    openEdit(sku, warna, size, satuan, dQty, gQty) {
+        this.editSku = sku;
+        this.editWarna = warna || '';
+        this.editSize = size || '';
+        this.editSatuan = satuan || 'PSG';
+        this.editArea = 'display';
+        this.editQty = dQty;
+        this._dQty = dQty;
+        this._gQty = gQty;
+        this.showEditModal = true;
+    },
+    async saveEditStock() {
+        this.editSaving = true;
+        try {
+            const res = await fetch('{{ route('pic_ramayana.ramayana-stocks.scan.commit') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' },
+                body: JSON.stringify({
+                    location_id: {{ (int) ($user->location_id ?? 0) }},
+                    stock_area: this.editArea,
+                    mode: 'opname',
+                    items: [{ sku: this.editSku, warna: this.editWarna, size: this.editSize, satuan: this.editSatuan, qty: Math.max(0, parseInt(this.editQty, 10) || 0) }]
+                })
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.message || 'Gagal menyimpan');
+            window.location.reload();
+        } catch (e) {
+            alert(e.message || 'Gagal menyimpan perubahan stok');
+        } finally {
+            this.editSaving = false;
+        }
     }
 }">
     <!-- Header & Actions -->
@@ -172,11 +213,18 @@
                         <div class="flex items-center justify-between gap-2">
                             <span><strong>D:</strong> {{ $dQty }} | <strong>G:</strong> {{ $gQty }} @if($rQty != 0) | <span style="color:#475569;"><strong>Rec:</strong> {{ $rQty }}</span>@endif</span>
                             @if($dQty > 0 || $gQty > 0)
-                            <button type="button" data-html2canvas-ignore="true"
-                                @click="openTransfer({{ Illuminate\Support\Js::from($stock['sku']) }}, {{ Illuminate\Support\Js::from($stock['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) ($stock['size'] ?? '')) }}, {{ Illuminate\Support\Js::from($stock['satuan'] ?? 'PSG') }}, {{ $gQty }})"
-                                class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold">
-                                Pindah
-                            </button>
+                            <div class="flex items-center gap-1" data-html2canvas-ignore="true">
+                                <button type="button"
+                                    @click="openEdit({{ Illuminate\Support\Js::from($stock['sku']) }}, {{ Illuminate\Support\Js::from($stock['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) ($stock['size'] ?? '')) }}, {{ Illuminate\Support\Js::from($stock['satuan'] ?? 'PSG') }}, {{ $dQty }}, {{ $gQty }})"
+                                    class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[11px] font-bold">
+                                    Edit
+                                </button>
+                                <button type="button"
+                                    @click="openTransfer({{ Illuminate\Support\Js::from($stock['sku']) }}, {{ Illuminate\Support\Js::from($stock['warna'] ?? '') }}, {{ Illuminate\Support\Js::from((string) ($stock['size'] ?? '')) }}, {{ Illuminate\Support\Js::from($stock['satuan'] ?? 'PSG') }}, {{ $gQty }})"
+                                    class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[11px] font-bold">
+                                    Pindah
+                                </button>
+                            </div>
                             @endif
                         </div>
                     </td>
@@ -198,6 +246,33 @@
                 </tr>
             </tfoot>
         </table>
+        </div>
+    </div>
+
+    <!-- Modal Edit Stok Riil -->
+    <div x-show="showEditModal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70">
+        <div @click.outside="showEditModal = false" class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 border border-slate-200 dark:border-slate-800 shadow-2xl space-y-3">
+            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Edit Stok Riil</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                <strong x-text="editSku"></strong>
+                <span x-show="editWarna" x-text="'[' + editWarna + ']'"></span>
+                <span x-show="editSize" x-text="'Size ' + editSize"></span>
+            </p>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Area Stok</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="editArea = 'display'; editQty = _dQty" :class="editArea === 'display' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Display</button>
+                    <button type="button" @click="editArea = 'gudang'; editQty = _gQty" :class="editArea === 'gudang' ? 'bg-amber-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'" class="py-2 rounded-xl text-xs font-bold">Gudang</button>
+                </div>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-500 mb-1">Jumlah Stok Riil (<span x-text="editSatuan"></span>)</label>
+                <input type="number" min="0" x-model.number="editQty" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white font-bold">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" @click="showEditModal = false" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold">Batal</button>
+                <button type="button" @click="saveEditStock()" :disabled="editSaving" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold" x-text="editSaving ? 'Menyimpan...' : 'Simpan Stok'"></button>
+            </div>
         </div>
     </div>
 
