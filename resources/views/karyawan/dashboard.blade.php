@@ -1085,8 +1085,29 @@
 
                     const tipe = this.manualTipe;
                     const proceedManual = () => {
+                        if (!navigator.onLine) {
+                            Swal.fire({
+                                title: 'Tidak Ada Sinyal Internet',
+                                text: 'Koneksi internet HP Anda sedang terputus. Nyalakan data/WiFi terlebih dahulu lalu coba kirim ulang.',
+                                icon: 'warning',
+                                confirmButtonColor: '#2563eb'
+                            });
+                            return;
+                        }
+
                         this.isSubmitting = true;
                         this.manualModalTerbuka = false;
+
+                        const isDark = document.documentElement.classList.contains('dark');
+                        Swal.fire({
+                            title: 'Mengirim Foto Absen...',
+                            text: 'Mohon tunggu dan jangan tutup halaman sampai muncul keterangan berhasil.',
+                            allowOutsideClick: false,
+                            allowEscapeKey: false,
+                            background: isDark ? '#1e293b' : '#ffffff',
+                            color: isDark ? '#f1f5f9' : '#1e293b',
+                            didOpen: () => Swal.showLoading()
+                        });
 
                         // Ubah data URL foto jadi FILE ASLI (multipart), bukan teks base64
                         // raksasa — supaya tidak berisiko diblokir firewall keamanan hosting.
@@ -1108,7 +1129,7 @@
                             : "{{ route(Auth::user()->role->slug . '.attendance.checkout') }}";
 
                         const uploadController = new AbortController();
-                        const uploadTimeoutId = setTimeout(() => uploadController.abort(), 25000);
+                        const uploadTimeoutId = setTimeout(() => uploadController.abort(), 45000);
 
                         fetch(url, {
                             method: 'POST',
@@ -1121,29 +1142,47 @@
                         })
                             .then(async response => {
                                 if (!response.ok) {
+                                    if (response.status === 419) {
+                                        throw new Error('SESSION_EXPIRED');
+                                    }
+                                    if (response.status === 413) {
+                                        throw new Error('FILE_TOO_LARGE');
+                                    }
                                     const text = await response.text();
-                                    throw new Error('HTTP ' + response.status + ' - ' + (text.substring(0, 100).replace(/(<([^>]+)>)/gi, "")));
+                                    let serverMsg = '';
+                                    try {
+                                        const parsed = JSON.parse(text);
+                                        serverMsg = parsed.message || '';
+                                    } catch (_) {
+                                        serverMsg = text.substring(0, 120).replace(/(<([^>]+)>)/gi, '').trim();
+                                    }
+                                    throw new Error('HTTP ' + response.status + (serverMsg ? ' - ' + serverMsg : ''));
                                 }
                                 return response.json();
                             })
                             .then(data => {
                                 if (data.success) {
+                                    this.manualFotoData = '';
+                                    this.manualTipe = null;
                                     Swal.fire({
-                                        title: 'Berhasil! ✨',
-                                        text: data.message,
+                                        title: 'Absen Berhasil! ✨',
+                                        text: data.message || 'Absen manual Anda berhasil dicatat.',
                                         icon: 'success',
-                                        background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
-                                        color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
-                                        confirmButtonColor: '#2563eb',
+                                        background: isDark ? '#1e293b' : '#ffffff',
+                                        color: isDark ? '#f1f5f9' : '#1e293b',
+                                        confirmButtonColor: '#16a34a',
+                                        confirmButtonText: 'OK, Mengerti',
                                         customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
                                     }).then(() => window.location.reload());
                                 } else {
+                                    this.manualFotoData = '';
+                                    this.manualTipe = null;
                                     Swal.fire({
-                                        title: 'Gagal',
-                                        text: data.message || 'Gagal, coba lagi.',
+                                        title: 'Absen Gagal Dicatat',
+                                        text: data.message || 'Gagal mencatat absen, silakan coba lagi.',
                                         icon: 'error',
-                                        background: document.documentElement.classList.contains('dark') ? '#1e293b' : '#ffffff',
-                                        color: document.documentElement.classList.contains('dark') ? '#f1f5f9' : '#1e293b',
+                                        background: isDark ? '#1e293b' : '#ffffff',
+                                        color: isDark ? '#f1f5f9' : '#1e293b',
                                         confirmButtonColor: '#2563eb',
                                         customClass: { popup: 'rounded-2xl', confirmButton: 'rounded-lg px-6' }
                                     });
@@ -1151,16 +1190,33 @@
                             })
                             .catch(err => {
                                 console.error("Submit error:", err);
-                                const msg = err.name === 'AbortError'
-                                    ? 'Koneksi internet terlalu lambat/terputus saat mengirim foto. Silakan coba lagi.'
-                                    : ('Gagal: ' + err.message);
-                                Swal.fire('Gagal Mengirim Absen', msg, 'error');
+                                let title = 'Gagal Mengirim Absen';
+                                let msg = 'Terjadi kendala: ' + err.message;
+                                if (err.name === 'AbortError') {
+                                    title = 'Sinyal Terlalu Lambat';
+                                    msg = 'Upload foto terputus karena koneksi internet terlalu lambat (timeout 45 detik). Pindah ke tempat sinyal lebih kuat lalu buka lagi Absen Manual (foto Anda masih tersimpan).';
+                                } else if (err.message === 'Failed to fetch' || !navigator.onLine) {
+                                    title = 'Sinyal / Koneksi Terputus';
+                                    msg = 'Gagal terhubung ke server karena sinyal internet terputus. Cek sinyal/WiFi Anda lalu coba kirim ulang.';
+                                } else if (err.message === 'SESSION_EXPIRED') {
+                                    title = 'Sesi Halaman Kedaluwarsa';
+                                    msg = 'Halaman sudah terlalu lama terbuka. Silakan muat ulang (refresh) halaman lalu ulangi absen.';
+                                } else if (err.message === 'FILE_TOO_LARGE') {
+                                    title = 'Ukuran Foto Terlalu Besar';
+                                    msg = 'Ukuran foto melebihi batas server. Silakan ambil ulang foto.';
+                                }
+                                Swal.fire({
+                                    title: title,
+                                    text: msg,
+                                    icon: 'error',
+                                    background: isDark ? '#1e293b' : '#ffffff',
+                                    color: isDark ? '#f1f5f9' : '#1e293b',
+                                    confirmButtonColor: '#2563eb'
+                                });
                             })
                             .finally(() => {
                                 clearTimeout(uploadTimeoutId);
                                 this.isSubmitting = false;
-                                this.manualFotoData = '';
-                                this.manualTipe = null;
                             });
                     };
 
